@@ -12,9 +12,6 @@ abstract final class WebDensity {
 textarea, input[type="text"], input[type="search"], input:not([type]) {
   font-size: 16px !important;
 }
-button, [role="button"] {
-  min-height: 40px;
-}
 * { scrollbar-width: thin; scrollbar-color: rgba(128,128,128,.5) transparent; }
 ::selection { background: rgba(120,160,255,.35); }
 ''';

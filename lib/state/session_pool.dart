@@ -109,7 +109,8 @@ class ActiveTabNotifier extends Notifier<int> {
 
   void set(int index) {
     final count = ref.read(deviceListProvider).length;
-    if (index < 0 || index > count) return;
+    // валидные вкладки: устройства (0..count-1), ManagePage (count), OverviewPage (count+1)
+    if (index < 0 || index > count + 1) return;
     state = index;
     if (index < count) {
       _jumpedBeforeRestore = true;
