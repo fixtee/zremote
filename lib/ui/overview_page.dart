@@ -10,7 +10,6 @@ import '../state/session_index.dart';
 import '../state/session_pool.dart';
 import '../theme.dart';
 import 'session_panel.dart';
-import 'session_view.dart';
 
 /// Обзор всех машин: устройство → группы по дням → сессии.
 /// Тап по сессии переключает вкладку на её машину.
