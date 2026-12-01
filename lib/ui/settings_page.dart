@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_localizations.dart';
 import '../services/biometric.dart';
 import '../services/keepalive.dart';
+import '../services/web_density.dart';
 import '../state/app_lifecycle.dart';
 import '../state/locale.dart';
 import '../state/notification_prefs.dart';
@@ -116,6 +117,9 @@ class SettingsPage extends ConsumerWidget {
             const _CardGroup(
               children: [_LanguageTile(), _GroupDivider(), _ThemeTile()],
             ),
+            const SizedBox(height: 16),
+            SectionLabel(l10n.sectionSessions),
+            const _CardGroup(children: [_DensityTile()]),
             const SizedBox(height: 16),
             SectionLabel(l10n.sectionSecurityKeepalive),
             const _CardGroup(
@@ -630,6 +634,36 @@ class _VersionFooter extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _DensityTile extends ConsumerWidget {
+  const _DensityTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final on = ref.watch(webDensityProvider);
+    return SwitchListTile(
+      secondary: Icon(
+        Icons.space_bar,
+        color: on ? context.zt.accent : context.zt.textLo,
+      ),
+      title: Text(
+        l10n.densityTitle,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: context.zt.textHi,
+        ),
+      ),
+      subtitle: Text(
+        l10n.densitySubtitle,
+        style: TextStyle(fontSize: 12, color: context.zt.textLo),
+      ),
+      value: on,
+      onChanged: (v) => ref.read(webDensityProvider.notifier).set(v),
     );
   }
 }

@@ -6,6 +6,7 @@ import '../state/event_feed.dart';
 import '../state/keepalive.dart';
 import '../state/session_pool.dart';
 import 'manage_page.dart';
+import 'overview_page.dart';
 import 'session_view.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -60,7 +61,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
 
     ref.listen(deviceListProvider, (prev, next) {
-      final count = next.length + 1;
+      final count = next.length + 2; // устройства + ManagePage + OverviewPage
       ref.read(activeTabProvider.notifier).clampTo(count);
       if (prev != null && prev.isEmpty && next.isNotEmpty) {
         _consumePendingTap();
@@ -88,6 +89,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           child: SessionView(device: d),
         ),
       const ManagePage(),
+      const OverviewPage(),
     ];
 
     return Scaffold(

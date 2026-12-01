@@ -18,6 +18,7 @@ import '../services/rpc_dispatch.dart';
 import '../services/resume_health.dart';
 import '../services/service_probe.dart';
 import '../services/session_jump.dart';
+import '../services/web_density.dart';
 import '../services/web_theme.dart';
 import '../services/webview_profile.dart';
 import '../state/active_session.dart';
@@ -92,6 +93,8 @@ class _SessionViewState extends ConsumerState<SessionView> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   bool? _appliedWebDark;
+
+  bool _densityOn = false;
 
   @override
   void didChangeDependencies() {
@@ -243,6 +246,13 @@ class _SessionViewState extends ConsumerState<SessionView> {
   void _goHome() => ref
       .read(activeTabProvider.notifier)
       .set(ref.read(deviceListProvider).length);
+
+  void _goOverview() {
+    if (!mounted) return;
+    ref
+        .read(activeTabProvider.notifier)
+        .set(ref.read(deviceListProvider).length + 1);
+  }
 
   void _onBridgeMessage(String body) {
     if (!mounted) return;
@@ -408,7 +418,25 @@ class _SessionViewState extends ConsumerState<SessionView> {
           source: WebTheme.seedScript(dark),
           injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
         ),
+        UserScript(
+          source: WebDensity.script(_densityOn),
+          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
+        ),
       ]);
+
+  /// Мгновенное применение density-CSS без перезагрузки страницы (форк SZ00).
+  Future<void> _refreshDensityScripts() async {
+    final controller = _controller;
+    final dark = _appliedWebDark ?? false;
+    if (controller == null) return;
+    try {
+      await controller.removeAllUserScripts();
+      await controller.addUserScripts(userScripts: _userScripts(dark));
+    } catch (_) {}
+    try {
+      await controller.evaluateJavascript(source: WebDensity.script(_densityOn));
+    } catch (_) {}
+  }
 
   Future<void> _syncWebTheme(bool dark) async {
     _appliedWebDark = dark;
@@ -730,6 +758,12 @@ class _SessionViewState extends ConsumerState<SessionView> {
   Widget build(BuildContext context) {
     final status = ref.watch(sessionStatusProvider)[widget.device.id];
     final l10n = AppLocalizations.of(context)!;
+    _densityOn = ref.watch(webDensityProvider);
+    ref.listen(webDensityProvider, (_, on) {
+      if (on == _densityOn) return;
+      _densityOn = on;
+      _refreshDensityScripts();
+    });
     ref.listen(appLifecycleProvider, (prev, next) {
       if (next == prev) return;
       debugPrint('[zr-resume] lifecycle $prev -> $next');
@@ -830,6 +864,11 @@ class _SessionViewState extends ConsumerState<SessionView> {
               : const SizedBox(height: 2, width: double.infinity),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.grid_view_outlined),
+            tooltip: l10n.overviewTitle,
+            onPressed: _goOverview,
+          ),
           _ToolboxEntryButton(
             device: widget.device,
             onAutomationPressed: _openAutomation,

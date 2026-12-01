@@ -5,6 +5,11 @@
     "description": "Dialog dismiss button"
   },
   "commonSave": "保存",
+  "overviewTitle": "会话总览",
+  "overviewFilterAll": "全部",
+  "sectionSessions": "会话页面",
+  "densityTitle": "紧凑化会话页面",
+  "densitySubtitle": "向会话页面注入移动端密度 CSS",
   "@commonSave": {
     "description": "Dialog confirm-save button"
   },
