@@ -21,11 +21,11 @@ button, [role="button"] {
 
   /// AT_DOCUMENT_END скрипт: ставит/убирает <style id="zr-density">.
   static String script(bool on) {
-    final css = jsonEscape(css);
+    final cssText = jsonEscape(css);
     return on
         ? "(function(){try{var s=document.getElementById('zr-density');"
               "if(!s){s=document.createElement('style');s.id='zr-density';"
-              "document.head.appendChild(s);}s.textContent='$css';}catch(e){}})();"
+              "document.head.appendChild(s);}s.textContent='$cssText';}catch(e){}})();"
         : "(function(){try{var s=document.getElementById('zr-density');"
               "if(s)s.remove();}catch(e){}})();";
   }

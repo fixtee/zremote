@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/device.dart';
+import '../models/device_label.dart';
 import '../services/event_observer.dart';
 import '../state/active_session.dart';
 import '../state/session_index.dart';
@@ -85,8 +86,13 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
                   for (final d in shown)
                     _DeviceSection(
                       device: d,
-                      sessions: (index[d.id]?.values.toList()
-                            ..sort(SessionRanking.compareSessions)),
+                      sessions: () {
+                        final list =
+                            index[d.id]?.values.toList() ??
+                            <SessionState>[];
+                        list.sort(SessionRanking.compareSessions);
+                        return list;
+                      }(),
                       activeSessionId: activeByDevice[d.id],
                       now: now,
                       l10n: l10n,
@@ -165,7 +171,7 @@ class _DeviceSection extends StatelessWidget {
     required this.weekStartsMonday,
   });
 
-  final Device device;
+  final RemoteDevice device;
   final List<SessionState>? sessions;
   final String? activeSessionId;
   final DateTime now;
