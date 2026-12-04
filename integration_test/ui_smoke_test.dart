@@ -399,6 +399,6 @@ void main() {
     await tester.pump();
     tester.takeException();
 
-    server.close(force: true);
+    server.close();
   });
 }
