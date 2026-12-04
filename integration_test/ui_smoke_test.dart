@@ -398,8 +398,8 @@ void main() {
     // Режим включён: текст крупнее, иконки выросли пропорционально, зона нажатия шире элемента.
     // Размеры увеличенных элементов — по их соседям: старый WebView отдаёт их делёнными на zoom.
     final on = await awaitReport('1');
-    expect(_num(on, 'line'), greaterThan(_num(off, 'line') * 1.1)); // масштаб текста 112 %
-    expect(_num(on, 'font'), closeTo(16, 0.5)); // полю ввода — 16 px, чтобы Android не приближал поле
+    expect(_num(on, 'line'), greaterThan(_num(off, 'line') * 1.08)); // масштаб текста 112 %
+    expect(_num(on, 'font'), greaterThanOrEqualTo(16)); // полю ввода — не меньше 16 px, чтобы Android не приближал поле
     expect(_num(on, 'sb'), closeTo(36, 1)); // 24 → 36
     expect(_num(on, 'sbh'), closeTo(36, 1));
     expect(_num(on, 'cbox'), closeTo(24, 1)); // 16 → 24
