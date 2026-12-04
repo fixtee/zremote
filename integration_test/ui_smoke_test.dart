@@ -31,6 +31,7 @@ const _testPage = r'''<!doctype html>
 <style>
  body{font-family:sans-serif;margin:12px;font-size:15px}
  .row{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid #ccc;border-radius:8px;margin:8px 0}
+ .fix{align-items:stretch}
  button{padding:8px 14px}
  #sb,#cbox,#wb,#badge{padding:0;border:1px solid #888;background:#eee;flex:none}
  #sb{width:24px;height:24px;border-radius:6px}
@@ -42,8 +43,8 @@ const _testPage = r'''<!doctype html>
  #probe{position:fixed;left:0;right:0;bottom:0;background:#222;color:#0f0;font:12px monospace;padding:6px;white-space:pre-wrap}
 </style></head><body>
 <h3>ZRemote test page</h3>
-<div class="row"><button id="sb" aria-label="star"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 1l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z" fill="#555"/></svg></button><i id="sbm"></i></div>
-<div class="row"><button id="cbox" role="checkbox" aria-checked="true"><svg width="10" height="10" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" stroke="#000" stroke-width="2" fill="none"/></svg></button><i id="cbm"></i></div>
+<div class="row fix"><i id="sb0"></i><button id="sb" aria-label="star"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 1l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z" fill="#555"/></svg></button><i id="sbm"></i></div>
+<div class="row fix"><i id="cb0"></i><button id="cbox" role="checkbox" aria-checked="true"><svg width="10" height="10" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" stroke="#000" stroke-width="2" fill="none"/></svg></button><i id="cbm"></i></div>
 <div class="row"><input type="checkbox" id="cb" checked><label for="cb">Checkbox</label>
  <button id="badge" aria-label="badge"></button>
  <button id="wb">Wide short</button>
@@ -61,11 +62,10 @@ const _testPage = r'''<!doctype html>
 <script>
 function el(id){return document.getElementById(id)}
 function r1(v){return Math.round(v*10)/10}
-// Видимый прямоугольник увеличенного элемента — по соседям без zoom (его строка и метка после него):
-// старый WebView (Chromium 113) отдаёт размеры самого элемента делёнными на zoom.
-// Строка: отступ 10 + рамка 1; просвет между элементами 12.
-function vis(id,mid){var row=el(id).parentElement.getBoundingClientRect(),m=el(mid).getBoundingClientRect();
- var l=row.left+11,t=row.top+11,w=m.left-12-l,h=row.bottom-11-t;
+// Видимый прямоугольник увеличенного элемента — по меткам без zoom до и после него (метки растянуты
+// по высоте строки): старый WebView (Chromium 113) отдаёт размеры самого элемента делёнными на zoom.
+function vis(id,m0,m1){var a=el(m0).getBoundingClientRect(),b=el(m1).getBoundingClientRect(),gap=parseFloat(getComputedStyle(el(id).parentElement).columnGap)||0;
+ var l=a.right+gap,t=a.top,w=b.left-gap-l,h=b.bottom-t;
  return {left:l,top:t,width:w,height:h}}
 // Точка в 8 px выше видимого верхнего края элемента попадает в его зону нажатия.
 function hitAbove(id,r){return document.elementFromPoint(r.left+r.width/2,r.top-8)===el(id)?1:0}
@@ -73,7 +73,7 @@ function hitAbove(id,r){return document.elementFromPoint(r.left+r.width/2,r.top-
 function stack(){var a=el('mi1'),b=el('mi2'),r=b.getBoundingClientRect();return document.elementFromPoint(r.left+40,r.top-4)===a?1:0}
 function probe(){
  var s=document.getElementById('zr-density'),bd=el('badge');
- var sb=vis('sb','sbm'),cb=vis('cbox','cbm'),wb=el('wb').getBoundingClientRect();
+ var sb=vis('sb','sb0','sbm'),cb=vis('cbox','cb0','cbm'),wb=el('wb').getBoundingClientRect();
  var font=parseFloat(getComputedStyle(el('ti')).fontSize),line=el('line').getBoundingClientRect().height;
  var em=el('em').getBoundingClientRect().width;
  var dot=(getComputedStyle(bd,'::after').content==='""'?1:0),bad=bd.getAttribute('data-zr-hit')||'-';
@@ -90,7 +90,7 @@ function probe(){
  var box=function(r){return [r.left,r.top,r.width,r.height].map(r1)};
  var st=window.__zrComfort;
  var raw=JSON.stringify({ua:navigator.userAgent,dpr:window.devicePixelRatio,sbRep:box(rs),sbVis:[sb.left,sb.top,sb.width,sb.height].map(r1),
-  row:box(rr),mark:[rm.left,rm.top].map(r1),style:el('sb').getAttribute('style')||'',zoom:getComputedStyle(el('sb')).zoom,
+  row:box(rr),mark:[rm.left,rm.top,rm.height].map(r1),style:el('sb').getAttribute('style')||'',zoom:getComputedStyle(el('sb')).zoom,
   flag:el('sb').__zr||'',legacyPos:st?st.legacyPos:null,touched:st?st.touched.length:-1});
  fetch('/report?mode='+(s?1:0)+'&font='+font+'&line='+line.toFixed(2)+'&em='+em.toFixed(1)+
   '&sb='+sb.width.toFixed(1)+'&sbh='+sb.height.toFixed(1)+'&cbox='+cb.width.toFixed(1)+'&cboxh='+cb.height.toFixed(1)+
@@ -312,10 +312,10 @@ void main() {
 
     // Режим выключен: страница как есть, зон нажатия нет.
     final off = await awaitReport('0');
-    expect(_num(off, 'sb'), 24.0);
-    expect(_num(off, 'sbh'), 24.0);
-    expect(_num(off, 'cbox'), 16.0);
-    expect(_num(off, 'cboxh'), 16.0);
+    expect(_num(off, 'sb'), closeTo(24, 0.3));
+    expect(_num(off, 'sbh'), closeTo(24, 0.3));
+    expect(_num(off, 'cbox'), closeTo(16, 0.3));
+    expect(_num(off, 'cboxh'), closeTo(16, 0.3));
     expect(off['hitc'], '0');
     expect(off['hitu'], '0');
     expect(off['hitn'], '1');
@@ -400,9 +400,9 @@ void main() {
     final on = await awaitReport('1');
     expect(_num(on, 'line'), greaterThan(_num(off, 'line') * 1.1)); // масштаб текста 112 %
     expect(_num(on, 'font'), closeTo(16, 0.5)); // полю ввода — 16 px, чтобы Android не приближал поле
-    expect(_num(on, 'sb'), greaterThanOrEqualTo(35)); // 24 → 36
-    expect(_num(on, 'sbh'), greaterThanOrEqualTo(35));
-    expect(_num(on, 'cbox'), greaterThanOrEqualTo(23)); // 16 → 24
+    expect(_num(on, 'sb'), closeTo(36, 1)); // 24 → 36
+    expect(_num(on, 'sbh'), closeTo(36, 1));
+    expect(_num(on, 'cbox'), closeTo(24, 1)); // 16 → 24
     expect(_num(on, 'cboxh'), closeTo(_num(on, 'cbox'), 1)); // квадрат остался квадратом: не растянут
     expect(_num(on, 'wbh'), closeTo(26, 1.5)); // текстовая кнопка не растянута
     expect(on['hitc'], '1');
