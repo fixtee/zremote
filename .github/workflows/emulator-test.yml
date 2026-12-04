@@ -5,6 +5,8 @@ name: Emulator UI test
 
 on:
   workflow_dispatch:
+  push:
+    branches: [sz/emulator-test]
 
 jobs:
   ui-test:
