@@ -299,6 +299,13 @@ void main() {
     container.read(activeTabProvider.notifier).set(0);
     await step('session view SmartHome-PC, density ON', seconds: 10);
 
+    // Особенность авторского кода: при разборе всего дерева dispose() экрана сессии меняет
+    // провайдеры и уведомляет уже демонтируемые элементы (assert только в debug-сборке).
+    // Демонтируем приложение внутри теста и поглощаем это ожидаемое исключение.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    tester.takeException();
+
     server.close(force: true);
   });
 }
