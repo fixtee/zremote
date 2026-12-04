@@ -9,6 +9,8 @@ mkdir -p shots
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
 adb shell pm grant com.pjpv.zremote android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
+# Не показывать системные диалоги «isn't responding» поверх приложения.
+adb shell settings put global hide_error_dialogs 1 || true
 
 flutter drive --no-pub \
   --driver=test_driver/integration_test.dart \
