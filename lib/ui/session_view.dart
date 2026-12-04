@@ -426,8 +426,10 @@ class _SessionViewState extends ConsumerState<SessionView> {
       ]);
 
   /// Мгновенное применение режима «крупные элементы» без перезагрузки страницы (форк SZ00):
-  /// масштаб текста — настройкой WebView (только поле textZoom, остальные берутся текущие),
-  /// скрипт — evaluateJavascript.
+  /// масштаб текста — настройкой WebView, скрипт — evaluateJavascript.
+  /// Настройки отправляются те же, что при создании (меняется только textZoom), а не обратно
+  /// из getSettings(): плагин отдаёт реальные настройки с userAgent, и при возврате падает
+  /// на сравнении с пустым userAgent раньше, чем доходит до setTextZoom.
   Future<void> _refreshDensityScripts() async {
     final controller = _controller;
     final dark = _appliedWebDark ?? false;
@@ -437,16 +439,25 @@ class _SessionViewState extends ConsumerState<SessionView> {
       await controller.addUserScripts(userScripts: _userScripts(dark));
     } catch (_) {}
     try {
-      final settings = await controller.getSettings();
-      if (settings != null) {
-        settings.textZoom = WebDensity.textZoomFor(_densityOn);
-        await controller.setSettings(settings: settings);
-      }
-    } catch (_) {}
+      await controller.setSettings(settings: _webSettings());
+    } catch (e) {
+      debugPrint('[zr-density] text zoom not applied: $e');
+    }
     try {
       await controller.evaluateJavascript(source: WebDensity.script(_densityOn));
     } catch (_) {}
   }
+
+  /// Настройки WebView целиком: одни и те же при создании и при смене режима «крупные элементы».
+  InAppWebViewSettings _webSettings() => InAppWebViewSettings(
+        javaScriptEnabled: true,
+        domStorageEnabled: true,
+        supportZoom: false,
+        transparentBackground: true,
+        useHybridComposition: false,
+        textZoom: WebDensity.textZoomFor(_densityOn),
+        androidWebProfile: webProfileNameFor(widget.device),
+      );
 
   Future<void> _syncWebTheme(bool dark) async {
     _appliedWebDark = dark;
@@ -1008,15 +1019,7 @@ class _SessionViewState extends ConsumerState<SessionView> {
                   : InAppWebView(
                       initialUrlRequest: _freshRequest(),
                       initialUserScripts: _userScripts(webDark),
-                      initialSettings: InAppWebViewSettings(
-                        javaScriptEnabled: true,
-                        domStorageEnabled: true,
-                        supportZoom: false,
-                        transparentBackground: true,
-                        useHybridComposition: false,
-                        textZoom: WebDensity.textZoomFor(_densityOn),
-                        androidWebProfile: webProfileNameFor(widget.device),
-                      ),
+                      initialSettings: _webSettings(),
                       onRenderProcessGone: (_, detail) {
                         debugPrint('[zr-resume] rendererGone detail=$detail');
                         _rendererGone = true;
