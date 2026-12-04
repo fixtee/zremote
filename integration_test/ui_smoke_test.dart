@@ -3,7 +3,6 @@
 // в WebView грузится локальная тестовая страница (чекбокс, поле ввода, кнопка)
 // с «зондом» внизу экрана — по нему на скриншотах видно, применён ли density CSS.
 // Между шагами удерживаются паузы: параллельный скрипт workflow снимает экран.
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -22,7 +21,6 @@ import 'package:zremote/state/session_pool.dart';
 import 'package:zremote/ui/app_shell.dart';
 import 'package:zremote/ui/manage_page.dart';
 import 'package:zremote/ui/overview_page.dart';
-import 'package:zremote/ui/session_view.dart';
 import 'package:zremote/ui/settings_page.dart';
 
 const _testPage = r'''<!doctype html>

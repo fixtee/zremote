@@ -171,11 +171,6 @@ class _DeviceChip extends StatelessWidget {
         ),
       ),
     );
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: row,
-    );
   }
 }
 
@@ -454,6 +449,11 @@ class _OverviewSessionRow extends StatelessWidget {
             ),
         ],
       ),
+    );
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: row,
     );
   }
 }
