@@ -1,0 +1,89 @@
+name: Emulator UI test
+
+# Ручной прогон интерфейсного теста форка в эмуляторе Android (KVM на runner).
+# Скриншоты и логи выгружаются артефактом. Ничего не публикует.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ui-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.5
+          channel: stable
+
+      - run: flutter pub get
+
+      # Тестовая страница отдаётся по http на loopback эмулятора: debug-сборке нужен cleartext.
+      - name: Allow cleartext loopback for the debug test build
+        run: |
+          printf '%s\n' \
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android">' \
+            '    <uses-permission android:name="android.permission.INTERNET"/>' \
+            '    <application android:usesCleartextTraffic="true" />' \
+            '</manifest>' > android/app/src/debug/AndroidManifest.xml
+
+      - run: flutter build apk --debug --target integration_test/ui_smoke_test.dart
+
+      - name: Enable KVM
+        run: sudo chmod 666 /dev/kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram: 3072
+          heap: 512
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -e
+            mkdir -p shots
+            # Сначала ставим APK и выдаём право на уведомления, чтобы системный диалог не закрывал экран.
+            adb install -r build/app/outputs/flutter-apk/app-debug.apk
+            adb shell pm grant com.pjpv.zremote android.permission.POST_NOTIFICATIONS || true
+            adb logcat -c
+            flutter drive --no-pub \
+              --driver=test_driver/integration_test.dart \
+              --target=integration_test/ui_smoke_test.dart \
+              -d emulator-5554 > drive.log 2>&1 &
+            DRIVE=$!
+            DRIVE_RC=0
+            for i in $(seq 1 200); do
+              if ! kill -0 $DRIVE 2>/dev/null; then break; fi
+              if adb shell pidof com.pjpv.zremote > /dev/null 2>&1; then
+                adb exec-out screencap -p > shots/shot_$(printf %03d $i).png 2>/dev/null || true
+              fi
+              sleep 2
+            done
+            wait $DRIVE || DRIVE_RC=$?
+            adb logcat -d > logcat.txt || true
+            adb shell dumpsys window windows > window.txt || true
+            echo "--- drive.log ---"
+            cat drive.log || true
+            echo "drive rc=$DRIVE_RC"
+            exit $DRIVE_RC
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-ui-test
+          path: |
+            shots/
+            drive.log
+            logcat.txt
+            window.txt
+          retention-days: 7
