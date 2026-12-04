@@ -541,8 +541,8 @@ class _VersionFooter extends StatelessWidget {
   const _VersionFooter();
 
   static final _info = PackageInfo.fromPlatform();
-  static const _repoUrl = 'https://github.com/fixtee/zremote';
-  static const _repoLabel = 'github.com/fixtee/zremote';
+  static const _repoUrl = 'https://github.com/pjpv/zremote';
+  static const _repoLabel = 'github.com/pjpv/zremote';
 
   /// Короткий хеш коммита сборки (--dart-define=ZR_BUILD=…), чтобы отличать сборки на устройстве.
   static const _build = String.fromEnvironment('ZR_BUILD');
