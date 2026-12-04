@@ -425,7 +425,9 @@ class _SessionViewState extends ConsumerState<SessionView> {
         ),
       ]);
 
-  /// Мгновенное применение density-CSS без перезагрузки страницы (форк SZ00).
+  /// Мгновенное применение режима «крупные элементы» без перезагрузки страницы (форк SZ00):
+  /// масштаб текста — настройкой WebView (только поле textZoom, остальные берутся текущие),
+  /// скрипт — evaluateJavascript.
   Future<void> _refreshDensityScripts() async {
     final controller = _controller;
     final dark = _appliedWebDark ?? false;
@@ -433,6 +435,13 @@ class _SessionViewState extends ConsumerState<SessionView> {
     try {
       await controller.removeAllUserScripts();
       await controller.addUserScripts(userScripts: _userScripts(dark));
+    } catch (_) {}
+    try {
+      final settings = await controller.getSettings();
+      if (settings != null) {
+        settings.textZoom = WebDensity.textZoomFor(_densityOn);
+        await controller.setSettings(settings: settings);
+      }
     } catch (_) {}
     try {
       await controller.evaluateJavascript(source: WebDensity.script(_densityOn));
@@ -1005,6 +1014,7 @@ class _SessionViewState extends ConsumerState<SessionView> {
                         supportZoom: false,
                         transparentBackground: true,
                         useHybridComposition: false,
+                        textZoom: WebDensity.textZoomFor(_densityOn),
                         androidWebProfile: webProfileNameFor(widget.device),
                       ),
                       onRenderProcessGone: (_, detail) {

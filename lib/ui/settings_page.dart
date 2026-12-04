@@ -663,7 +663,7 @@ class _DensityTile extends ConsumerWidget {
     final on = ref.watch(webDensityProvider);
     return SwitchListTile(
       secondary: Icon(
-        Icons.space_bar,
+        Icons.touch_app_outlined,
         color: on ? context.zt.accent : context.zt.textLo,
       ),
       title: Text(

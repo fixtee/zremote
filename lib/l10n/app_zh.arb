@@ -8,8 +8,8 @@
   "overviewTitle": "会话总览",
   "overviewFilterAll": "全部",
   "sectionSessions": "会话页面",
-  "densityTitle": "紧凑化会话页面",
-  "densitySubtitle": "向会话页面注入移动端密度 CSS",
+  "densityTitle": "会话页面大按钮模式",
+  "densitySubtitle": "放大点击区域，文字略微放大",
   "@commonSave": {
     "description": "Dialog confirm-save button"
   },

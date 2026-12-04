@@ -1,7 +1,9 @@
 // Интеграционный тест интерфейса форка SZ00 (запуск в эмуляторе Android).
 // Устройства и сессии подменяются фиктивными данными, вместо страницы Z.ai
-// в WebView грузится локальная тестовая страница (чекбокс, поле ввода, кнопка)
-// с «зондом» внизу экрана — по нему на скриншотах видно, применён ли density CSS.
+// в WebView грузится локальная тестовая страница (чекбоксы, иконка-кнопка, поле ввода,
+// кнопки). «Зонд» внизу экрана показывает состояние режима на скриншотах, а те же
+// замеры страница отправляет на локальный сервер — по ним тест проверяет режим
+// «крупные элементы» (масштаб текста, размер иконок, зону нажатия).
 // Между шагами удерживаются паузы: параллельный скрипт workflow снимает экран.
 import 'dart:io';
 
@@ -28,41 +30,94 @@ const _testPage = r'''<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
  body{font-family:sans-serif;margin:12px;font-size:15px}
- .row{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid #ccc;border-radius:8px;margin:8px 0}
+ .row{display:flex;gap:12px;align-items:center;padding:10px;border:1px solid #ccc;border-radius:8px;margin:8px 0}
  button{padding:8px 14px}
+ #sb,#cbox,#wb,#badge{padding:0;border:1px solid #888;background:#eee;flex:none}
+ #sb{width:24px;height:24px;border-radius:6px}
+ #cbox{width:16px;height:16px;border-radius:4px;background:#fff}
+ #wb{width:110px;height:26px;font-size:12px}
+ #badge{position:relative;width:28px;height:28px;border-radius:6px}
+ #badge::after{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#e33}
  #probe{position:fixed;left:0;right:0;bottom:0;background:#222;color:#0f0;font:12px monospace;padding:6px;white-space:pre-wrap}
 </style></head><body>
 <h3>ZRemote test page</h3>
-<div class="row"><input type="checkbox" id="cb" checked><label for="cb">Checkbox</label></div>
+<div class="row"><input type="checkbox" id="cb" checked><label for="cb">Checkbox</label>
+ <button id="cbox" role="checkbox" aria-checked="true"><svg width="10" height="10" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" stroke="#000" stroke-width="2" fill="none"/></svg></button>
+ <button id="sb" aria-label="star"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 1l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z" fill="#555"/></svg></button>
+ <button id="badge" aria-label="badge"></button>
+ <button id="wb">Wide short</button>
+</div>
 <div class="row"><input id="ti" type="text" placeholder="Text input"></div>
 <div class="row"><textarea id="ta" rows="2" placeholder="Message"></textarea><button id="btn">Send</button></div>
+<div id="menu" role="menu" style="display:inline-flex;flex-direction:column;width:160px;border:1px solid #ccc">
+ <div id="mi1" role="menuitem" tabindex="-1" style="height:30px;padding:0 8px;line-height:30px">Item one</div>
+ <div id="mi2" role="menuitem" tabindex="-1" style="height:30px;padding:0 8px;line-height:30px">Item two</div>
+</div>
 <p>Paragraph one for layout. Paragraph one for layout. Paragraph one for layout.</p>
 <p>Paragraph two for layout. Paragraph two for layout. Paragraph two for layout.</p>
 <div id="probe">probe pending</div>
 <script>
+function el(id){return document.getElementById(id)}
+function side(id){var r=el(id).getBoundingClientRect();return r.width.toFixed(1)+'x'+r.height.toFixed(1)}
+// Точка сразу за краем элемента попадает в его зону нажатия: 'r' — 8 px правее, 't' — 8 px выше.
+function hits(id,where){
+ var e=el(id),r=e.getBoundingClientRect(),x,y;
+ if(where==='r'){x=r.right+8;y=r.top+r.height/2}else{x=r.left+r.width/2;y=r.top-8}
+ return document.elementFromPoint(x,y)===e?1:0
+}
+// Плотный список без просветов: точка в 4 px над вторым пунктом принадлежит первому (зоны не залезают).
+function stack(){var a=el('mi1'),b=el('mi2'),r=b.getBoundingClientRect();return document.elementFromPoint(r.left+40,r.top-4)===a?1:0}
 function probe(){
- var s=document.getElementById('zr-density');
- var ti=document.getElementById('ti'),b=document.getElementById('btn'),cb=document.getElementById('cb');
- var de=document.documentElement;
+ var s=document.getElementById('zr-density'),bd=el('badge');
+ var bodyF=getComputedStyle(document.body).fontSize,font=getComputedStyle(el('ti')).fontSize;
+ var sb=side('sb'),cbox=side('cbox'),wb=side('wb');
+ var dot=(getComputedStyle(bd,'::after').content==='""'?1:0),bad=bd.getAttribute('data-zr-hit')||'-';
+ var n=document.querySelectorAll('[data-zr-hit]').length;
+ var hitc=hits('cbox','t'),hitu=hits('wb','t'),hitn=stack();
  document.getElementById('probe').textContent=
-  'DENSITY STYLE: '+(s?'ON (#zr-density injected)':'OFF (no #zr-density)')+'\n'+
-  'input font: '+getComputedStyle(ti).fontSize+' | button h: '+b.getBoundingClientRect().height.toFixed(1)+
-  ' | checkbox h: '+cb.getBoundingClientRect().height.toFixed(1)+'\n'+
-  'viewport: '+de.clientWidth+'x'+de.clientHeight;
+  'MODE: '+(s?'ON (#zr-density injected)':'OFF (no #zr-density)')+'\n'+
+  'body font: '+bodyF+' | input font: '+font+' | hit zones: '+n+'\n'+
+  'icon btn: '+sb+' | custom checkbox: '+cbox+' | wide btn: '+wb+'\n'+
+  'hit above checkbox: '+hitc+' | above wide btn: '+hitu+' | stack kept: '+hitn+'\n'+
+  'badge pseudo: '+bad+' | badge dot kept: '+dot;
+ fetch('/report?mode='+(s?1:0)+'&body='+encodeURIComponent(bodyF)+'&font='+encodeURIComponent(font)+
+  '&sb='+sb.split('x')[0]+'&cbox='+cbox.split('x')[0]+'&cboxh='+cbox.split('x')[1]+
+  '&wbh='+wb.split('x')[1]+'&hitc='+hitc+'&hitu='+hitu+'&hitn='+hitn+'&badge='+bad+'&dot='+dot+'&n='+n).catch(function(){});
 }
 setInterval(probe,300);probe();
 </script></body></html>''';
 
-Future<HttpServer> _startTestPage() async {
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8765);
-  server.listen((request) async {
-    final res = request.response;
-    res.headers.contentType = ContentType.html;
-    res.write(_testPage);
-    await res.close();
-  });
-  return server;
+/// Отдаёт тестовую страницу и запоминает последний отчёт «зонда» (замеры страницы).
+class _TestServer {
+  _TestServer(this._server);
+
+  final HttpServer _server;
+  Map<String, String> report = const {};
+
+  static Future<_TestServer> start() async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8765);
+    late final _TestServer result;
+    server.listen((request) async {
+      final res = request.response;
+      if (request.uri.path == '/report') {
+        result.report = request.uri.queryParameters;
+        res.statusCode = 204;
+        await res.close();
+        return;
+      }
+      res.headers.contentType = ContentType.html;
+      res.write(_testPage);
+      await res.close();
+    });
+    return result = _TestServer(server);
+  }
+
+  void close() => _server.close(force: true);
 }
+
+double _num(Map<String, String> r, String key) => double.parse(
+  (r[key] ?? '').replaceAll(RegExp(r'[a-z%]'), ''),
+);
 
 /// Список машин без обращения к DeviceStore.
 class _FixedDevices extends DeviceListNotifier {
@@ -106,9 +161,10 @@ class _FixedIndex extends SessionIndexNotifier {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('overview, navigation and density toggle', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final server = await _startTestPage();
+  testWidgets('overview, navigation and finger-friendly toggle', (tester) async {
+    // Режим по умолчанию включён; тест начинает с выключенного и включает в настройках.
+    SharedPreferences.setMockInitialValues({WebDensity.prefKey: false});
+    final server = await _TestServer.start();
 
     final now = DateTime.now();
     final ms = now.millisecondsSinceEpoch;
@@ -222,9 +278,30 @@ void main() {
       await hold(seconds);
     }
 
+    /// Ждёт отчёт «зонда» с нужным состоянием режима и печатает его в лог прогона.
+    Future<Map<String, String>> awaitReport(String mode) async {
+      for (var i = 0; i < 40 && server.report['mode'] != mode; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      final r = server.report;
+      debugPrint('ZRPROBE ${r.entries.map((e) => '${e.key}=${e.value}').join(' ')}');
+      expect(r['mode'], mode);
+      return r;
+    }
+
     final overviewButton = find.byTooltip('Sessions overview').hitTestable();
     expect(overviewButton, findsOneWidget);
-    await step('session view SmartHome-PC, density OFF', seconds: 10);
+    await step('session view SmartHome-PC, finger-friendly OFF', seconds: 10);
+
+    // Режим выключен: страница как есть, зон нажатия нет.
+    final off = await awaitReport('0');
+    expect(_num(off, 'body'), 15.0);
+    expect(_num(off, 'sb'), 24.0);
+    expect(_num(off, 'cbox'), 16.0);
+    expect(off['hitc'], '0');
+    expect(off['hitu'], '0');
+    expect(off['hitn'], '1');
+    expect(off['n'], '0');
 
     // Кнопка-сетка: раньше молча не работала (защита индекса вкладки).
     await tester.tap(overviewButton);
@@ -267,19 +344,20 @@ void main() {
     await tester.tap(find.byTooltip('Settings').hitTestable());
     await hold(2);
     expect(find.byType(SettingsPage), findsOneWidget);
-    await tester.ensureVisible(find.text('Compact session web view'));
+    const modeTitle = 'Finger-friendly session page';
+    await tester.ensureVisible(find.text(modeTitle));
     await hold(2);
-    await step('settings, density switch OFF');
+    await step('settings, finger-friendly switch OFF');
 
     final tile = find.ancestor(
-      of: find.text('Compact session web view'),
+      of: find.text(modeTitle),
       matching: find.byType(SwitchListTile),
     );
     expect(tile, findsOneWidget);
     await tester.tap(find.descendant(of: tile, matching: find.byType(Switch)));
     await hold(2);
     expect(container.read(webDensityProvider), isTrue);
-    await step('settings, density switch ON', seconds: 4);
+    await step('settings, finger-friendly switch ON', seconds: 4);
 
     // Метка сборки в подвале настроек: различает сборки на устройстве.
     const build = String.fromEnvironment('ZR_BUILD');
@@ -297,7 +375,22 @@ void main() {
     await hold(2);
     expect(find.byType(SettingsPage), findsNothing);
     container.read(activeTabProvider.notifier).set(0);
-    await step('session view SmartHome-PC, density ON', seconds: 10);
+    await step('session view SmartHome-PC, finger-friendly ON', seconds: 10);
+
+    // Режим включён: текст крупнее, иконки выросли пропорционально, зона нажатия шире элемента.
+    final on = await awaitReport('1');
+    expect(_num(on, 'body'), greaterThan(16.5)); // 15 → 16.8
+    expect(_num(on, 'font'), greaterThan(17.5)); // 16 → 17.9
+    expect(_num(on, 'sb'), greaterThanOrEqualTo(35)); // 24 → 36
+    expect(_num(on, 'cbox'), greaterThanOrEqualTo(23)); // 16 → 24
+    expect(_num(on, 'cboxh'), greaterThanOrEqualTo(23)); // высота та же: не вытянут
+    expect(_num(on, 'wbh'), closeTo(26, 1.5)); // текстовая кнопка не растянута
+    expect(on['hitc'], '1');
+    expect(on['hitu'], '1');
+    expect(on['hitn'], '1'); // соседние пункты списка не залезают друг на друга
+    expect(on['badge'], 'before'); // занятый страницей ::after не тронут
+    expect(on['dot'], '1');
+    expect(int.parse(on['n'] ?? '0'), greaterThanOrEqualTo(4));
 
     // Особенность авторского кода: при разборе всего дерева dispose() экрана сессии меняет
     // провайдеры и уведомляет уже демонтируемые элементы (assert только в debug-сборке).
