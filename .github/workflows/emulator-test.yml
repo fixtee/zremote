@@ -51,33 +51,8 @@ jobs:
           heap: 512
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -e
-            mkdir -p shots
-            # Сначала ставим APK и выдаём право на уведомления, чтобы системный диалог не закрывал экран.
-            adb install -r build/app/outputs/flutter-apk/app-debug.apk
-            adb shell pm grant com.pjpv.zremote android.permission.POST_NOTIFICATIONS || true
-            adb logcat -c
-            flutter drive --no-pub \
-              --driver=test_driver/integration_test.dart \
-              --target=integration_test/ui_smoke_test.dart \
-              -d emulator-5554 > drive.log 2>&1 &
-            DRIVE=$!
-            DRIVE_RC=0
-            for i in $(seq 1 200); do
-              if ! kill -0 $DRIVE 2>/dev/null; then break; fi
-              if adb shell pidof com.pjpv.zremote > /dev/null 2>&1; then
-                adb exec-out screencap -p > shots/shot_$(printf %03d $i).png 2>/dev/null || true
-              fi
-              sleep 2
-            done
-            wait $DRIVE || DRIVE_RC=$?
-            adb logcat -d > logcat.txt || true
-            adb shell dumpsys window windows > window.txt || true
-            echo "--- drive.log ---"
-            cat drive.log || true
-            echo "drive rc=$DRIVE_RC"
-            exit $DRIVE_RC
+          # Action выполняет script построчно, поэтому весь сценарий лежит в одном файле.
+          script: bash tool/emulator_ui_test.sh
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -87,5 +62,4 @@ jobs:
             shots/
             drive.log
             logcat.txt
-            window.txt
           retention-days: 7
