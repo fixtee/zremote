@@ -292,8 +292,10 @@ void main() {
           .first,
     );
     await step('settings footer with build marker', seconds: 4);
-    await tester.pageBack();
+    // В настройках своя кнопка возврата без подсказки, поэтому не pageBack().
+    await tester.tap(find.byIcon(Icons.arrow_back).hitTestable());
     await hold(2);
+    expect(find.byType(SettingsPage), findsNothing);
     container.read(activeTabProvider.notifier).set(0);
     await step('session view SmartHome-PC, density ON', seconds: 10);
 
