@@ -52,7 +52,36 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
   static const _jsOnB = r'''";
   } catch (e) { return; }
   if (W.__zrComfort && W.__zrComfort.on) return;
-  var st = W.__zrComfort = { on: true, touched: [], observer: null, timer: 0, rtimer: 0 };
+  var st = W.__zrComfort = { on: true, touched: [], observer: null, timer: 0, rtimer: 0, legacyPos: false };
+
+  // Как движок сообщает размеры элемента с zoom. Современный (Chromium 128+) — видимые;
+  // старый (WebView 113 в эмуляторе) делит и размеры, и координаты на zoom.
+  // Калибровочный элемент — внутри неподвижной рамки: его позицию задаёт рамка, а не его собственный zoom.
+  function calibrate() {
+    try {
+      var host = document.body; if (!host) return;
+      var w = document.createElement('div');
+      w.style.cssText = 'position:fixed;left:240px;top:160px;width:100px;height:60px;visibility:hidden;pointer-events:none';
+      var d = document.createElement('div');
+      d.style.cssText = 'width:50px;height:30px';
+      w.appendChild(d); host.appendChild(w);
+      var q0 = d.getBoundingClientRect();
+      d.style.zoom = '2';
+      var q1 = d.getBoundingClientRect();
+      w.remove();
+      if (q0.width < 1 || Math.abs(q0.left - 240) > 2) return;
+      st.legacyPos = Math.abs(q1.width - q0.width) < 1 && Math.abs(q1.left * 2 - q0.left) < 2;
+    } catch (e) {}
+  }
+  calibrate();
+
+  // Видимый прямоугольник увеличенного элемента в экранных координатах.
+  function zoomedRect(el, r, k) {
+    var q = el.getBoundingClientRect(), w = r.width * k, h = r.height * k;
+    if (Math.abs(q.width - w) <= 1 && Math.abs(q.height - h) <= 1) return q;
+    var m = st.legacyPos ? k : 1;
+    return { left: q.left * m, top: q.top * m, right: q.right * m, bottom: q.bottom * m, width: w, height: h };
+  }
 
   // Какой псевдоэлемент страница не занимает (content: none).
   function freePseudo(el) {
@@ -101,7 +130,7 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
     var t = Infinity, b = Infinity, l = Infinity, rt = Infinity, i, o, q, hor, ver;
     for (i = 0; i < near.length; i++) {
       o = near[i]; if (o === el || o.contains(el) || el.contains(o)) continue;
-      q = o.getBoundingClientRect(); if (q.width < 2 || q.height < 2) continue;
+      q = o.__zrRect || o.getBoundingClientRect(); if (q.width < 2 || q.height < 2) continue;
       hor = Math.min(r2.right, q.right) - Math.max(r2.left, q.left);
       ver = Math.min(r2.bottom, q.bottom) - Math.max(r2.top, q.top);
       if (hor > 2) {
@@ -125,7 +154,7 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
       el.style.removeProperty('--zr-l'); el.style.removeProperty('--zr-t');
       el.style.removeProperty('--zr-w'); el.style.removeProperty('--zr-h');
       el.removeAttribute('data-zr-hit');
-      try { delete el.__zrSave; delete el.__zr; } catch (e) {}
+      try { delete el.__zrSave; delete el.__zrRect; delete el.__zr; } catch (e) {}
     } catch (e2) {}
   }
   st.restore = restore;
@@ -136,6 +165,8 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
     if (cs.display === 'none' || cs.visibility === 'hidden') return; // ещё не показан: проверим в следующий обход
     if (parseFloat(cs.opacity) < 0.05 || cs.pointerEvents === 'none') return;
     if (el.disabled) { el.__zr = 'skip'; return; }
+    // Внутри уже увеличенного элемента всё выросло вместе с ним.
+    for (var a = el.parentElement; a; a = a.parentElement) if (a.__zrRect) { el.__zr = 'skip'; return; }
     var r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;
     if (r.width >= MIN && r.height >= MIN) { el.__zr = 'big'; return; }
@@ -151,17 +182,18 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
     if (k > 1) {
       el.__zrSave = { position: el.style.position, zoom: el.style.zoom };
       el.style.zoom = String(k);
+      el.__zrRect = zoomedRect(el, r, k);
       keep(el);
     }
     el.__zr = 'done';
     if (tag === 'INPUT') return; // у input нет псевдоэлементов — только видимая часть
-    var r2 = k > 1 ? el.getBoundingClientRect() : r;
+    var r2 = k > 1 ? el.__zrRect : r;
     var dx = (MIN - r2.width) / 2, dy = (MIN - r2.height) / 2;
     if (dx < 1 && dy < 1) return;
     // Соседи — интерактивные элементы рядом (грубый отбор по прямоугольнику, потом точные размеры).
     var near = [], j, q;
     for (j = 0; j < list.length; j++) {
-      q = list[j].getBoundingClientRect();
+      q = list[j].__zrRect || list[j].getBoundingClientRect();
       if (q.width >= 2 && q.height >= 2 && q.left < r2.right + MIN + 20 && q.right > r2.left - MIN - 20 &&
           q.top < r2.bottom + MIN + 20 && q.bottom > r2.top - MIN - 20) near.push(list[j]);
     }

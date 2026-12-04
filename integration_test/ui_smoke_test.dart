@@ -38,15 +38,17 @@ const _testPage = r'''<!doctype html>
  #wb{width:110px;height:26px;font-size:12px}
  #badge{position:relative;width:28px;height:28px;border-radius:6px}
  #badge::after{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#e33}
+ #em{display:inline-block;width:10em;height:1em;background:#ccd}
  #probe{position:fixed;left:0;right:0;bottom:0;background:#222;color:#0f0;font:12px monospace;padding:6px;white-space:pre-wrap}
 </style></head><body>
 <h3>ZRemote test page</h3>
+<div class="row"><button id="sb" aria-label="star"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 1l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z" fill="#555"/></svg></button><i id="sbm"></i></div>
+<div class="row"><button id="cbox" role="checkbox" aria-checked="true"><svg width="10" height="10" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" stroke="#000" stroke-width="2" fill="none"/></svg></button><i id="cbm"></i></div>
 <div class="row"><input type="checkbox" id="cb" checked><label for="cb">Checkbox</label>
- <button id="cbox" role="checkbox" aria-checked="true"><svg width="10" height="10" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" stroke="#000" stroke-width="2" fill="none"/></svg></button>
- <button id="sb" aria-label="star"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 1l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z" fill="#555"/></svg></button>
  <button id="badge" aria-label="badge"></button>
  <button id="wb">Wide short</button>
 </div>
+<div class="row"><span id="line">Text sample</span><span id="em"></span></div>
 <div class="row"><input id="ti" type="text" placeholder="Text input"></div>
 <div class="row"><textarea id="ta" rows="2" placeholder="Message"></textarea><button id="btn">Send</button></div>
 <div id="menu" role="menu" style="display:inline-flex;flex-direction:column;width:160px;border:1px solid #ccc">
@@ -58,31 +60,42 @@ const _testPage = r'''<!doctype html>
 <div id="probe">probe pending</div>
 <script>
 function el(id){return document.getElementById(id)}
-function side(id){var r=el(id).getBoundingClientRect();return r.width.toFixed(1)+'x'+r.height.toFixed(1)}
-// Точка сразу за краем элемента попадает в его зону нажатия: 'r' — 8 px правее, 't' — 8 px выше.
-function hits(id,where){
- var e=el(id),r=e.getBoundingClientRect(),x,y;
- if(where==='r'){x=r.right+8;y=r.top+r.height/2}else{x=r.left+r.width/2;y=r.top-8}
- return document.elementFromPoint(x,y)===e?1:0
-}
+function r1(v){return Math.round(v*10)/10}
+// Видимый прямоугольник увеличенного элемента — по соседям без zoom (его строка и метка после него):
+// старый WebView (Chromium 113) отдаёт размеры самого элемента делёнными на zoom.
+// Строка: отступ 10 + рамка 1; просвет между элементами 12.
+function vis(id,mid){var row=el(id).parentElement.getBoundingClientRect(),m=el(mid).getBoundingClientRect();
+ var l=row.left+11,t=row.top+11,w=m.left-12-l,h=row.bottom-11-t;
+ return {left:l,top:t,width:w,height:h}}
+// Точка в 8 px выше видимого верхнего края элемента попадает в его зону нажатия.
+function hitAbove(id,r){return document.elementFromPoint(r.left+r.width/2,r.top-8)===el(id)?1:0}
 // Плотный список без просветов: точка в 4 px над вторым пунктом принадлежит первому (зоны не залезают).
 function stack(){var a=el('mi1'),b=el('mi2'),r=b.getBoundingClientRect();return document.elementFromPoint(r.left+40,r.top-4)===a?1:0}
 function probe(){
  var s=document.getElementById('zr-density'),bd=el('badge');
- var bodyF=getComputedStyle(document.body).fontSize,font=getComputedStyle(el('ti')).fontSize;
- var sb=side('sb'),cbox=side('cbox'),wb=side('wb');
+ var sb=vis('sb','sbm'),cb=vis('cbox','cbm'),wb=el('wb').getBoundingClientRect();
+ var font=parseFloat(getComputedStyle(el('ti')).fontSize),line=el('line').getBoundingClientRect().height;
+ var em=el('em').getBoundingClientRect().width;
  var dot=(getComputedStyle(bd,'::after').content==='""'?1:0),bad=bd.getAttribute('data-zr-hit')||'-';
  var n=document.querySelectorAll('[data-zr-hit]').length;
- var hitc=hits('cbox','t'),hitu=hits('wb','t'),hitn=stack();
+ var hitc=hitAbove('cbox',cb),hitu=hitAbove('wb',wb),hitn=stack();
  document.getElementById('probe').textContent=
   'MODE: '+(s?'ON (#zr-density injected)':'OFF (no #zr-density)')+'\n'+
-  'body font: '+bodyF+' | input font: '+font+' | hit zones: '+n+'\n'+
-  'icon btn: '+sb+' | custom checkbox: '+cbox+' | wide btn: '+wb+'\n'+
+  'text line: '+line.toFixed(1)+' | em box: '+em.toFixed(1)+' | input font: '+font+' | hit zones: '+n+'\n'+
+  'icon btn: '+sb.width.toFixed(1)+'x'+sb.height.toFixed(1)+' | custom checkbox: '+cb.width.toFixed(1)+'x'+cb.height.toFixed(1)+' | wide btn: '+wb.width.toFixed(1)+'x'+wb.height.toFixed(1)+'\n'+
   'hit above checkbox: '+hitc+' | above wide btn: '+hitu+' | stack kept: '+hitn+'\n'+
   'badge pseudo: '+bad+' | badge dot kept: '+dot;
- fetch('/report?mode='+(s?1:0)+'&body='+encodeURIComponent(bodyF)+'&font='+encodeURIComponent(font)+
-  '&sb='+sb.split('x')[0]+'&cbox='+cbox.split('x')[0]+'&cboxh='+cbox.split('x')[1]+
-  '&wbh='+wb.split('x')[1]+'&hitc='+hitc+'&hitu='+hitu+'&hitn='+hitn+'&badge='+bad+'&dot='+dot+'&n='+n).catch(function(){});
+ // Сырые данные движка для разбора: что getBoundingClientRect говорит об увеличенной кнопке.
+ var rs=el('sb').getBoundingClientRect(),rr=el('sb').parentElement.getBoundingClientRect(),rm=el('sbm').getBoundingClientRect();
+ var box=function(r){return [r.left,r.top,r.width,r.height].map(r1)};
+ var st=window.__zrComfort;
+ var raw=JSON.stringify({ua:navigator.userAgent,dpr:window.devicePixelRatio,sbRep:box(rs),sbVis:[sb.left,sb.top,sb.width,sb.height].map(r1),
+  row:box(rr),mark:[rm.left,rm.top].map(r1),style:el('sb').getAttribute('style')||'',zoom:getComputedStyle(el('sb')).zoom,
+  flag:el('sb').__zr||'',legacyPos:st?st.legacyPos:null,touched:st?st.touched.length:-1});
+ fetch('/report?mode='+(s?1:0)+'&font='+font+'&line='+line.toFixed(2)+'&em='+em.toFixed(1)+
+  '&sb='+sb.width.toFixed(1)+'&sbh='+sb.height.toFixed(1)+'&cbox='+cb.width.toFixed(1)+'&cboxh='+cb.height.toFixed(1)+
+  '&wbh='+wb.height.toFixed(1)+'&hitc='+hitc+'&hitu='+hitu+'&hitn='+hitn+'&badge='+bad+'&dot='+dot+'&n='+n+
+  '&raw='+encodeURIComponent(raw)).catch(function(){});
 }
 setInterval(probe,300);probe();
 </script></body></html>''';
@@ -284,7 +297,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
       }
       final r = server.report;
-      debugPrint('ZRPROBE ${r.entries.map((e) => '${e.key}=${e.value}').join(' ')}');
+      debugPrint(
+        'ZRPROBE ${r.entries.where((e) => e.key != 'raw').map((e) => '${e.key}=${e.value}').join(' ')}',
+      );
+      // Сырые данные движка: по ним видно, как WebView сообщает размеры увеличенных элементов.
+      debugPrint('ZRRAW ${r['raw']}');
       expect(r['mode'], mode);
       return r;
     }
@@ -295,9 +312,10 @@ void main() {
 
     // Режим выключен: страница как есть, зон нажатия нет.
     final off = await awaitReport('0');
-    expect(_num(off, 'body'), 15.0);
     expect(_num(off, 'sb'), 24.0);
+    expect(_num(off, 'sbh'), 24.0);
     expect(_num(off, 'cbox'), 16.0);
+    expect(_num(off, 'cboxh'), 16.0);
     expect(off['hitc'], '0');
     expect(off['hitu'], '0');
     expect(off['hitn'], '1');
@@ -378,12 +396,14 @@ void main() {
     await step('session view SmartHome-PC, finger-friendly ON', seconds: 10);
 
     // Режим включён: текст крупнее, иконки выросли пропорционально, зона нажатия шире элемента.
+    // Размеры увеличенных элементов — по их соседям: старый WebView отдаёт их делёнными на zoom.
     final on = await awaitReport('1');
-    expect(_num(on, 'body'), greaterThan(16.5)); // 15 → 16.8
-    expect(_num(on, 'font'), greaterThan(17.5)); // 16 → 17.9
+    expect(_num(on, 'line'), greaterThan(_num(off, 'line') * 1.1)); // масштаб текста 112 %
+    expect(_num(on, 'font'), closeTo(16, 0.5)); // полю ввода — 16 px, чтобы Android не приближал поле
     expect(_num(on, 'sb'), greaterThanOrEqualTo(35)); // 24 → 36
+    expect(_num(on, 'sbh'), greaterThanOrEqualTo(35));
     expect(_num(on, 'cbox'), greaterThanOrEqualTo(23)); // 16 → 24
-    expect(_num(on, 'cboxh'), greaterThanOrEqualTo(23)); // высота та же: не вытянут
+    expect(_num(on, 'cboxh'), closeTo(_num(on, 'cbox'), 1)); // квадрат остался квадратом: не растянут
     expect(_num(on, 'wbh'), closeTo(26, 1.5)); // текстовая кнопка не растянута
     expect(on['hitc'], '1');
     expect(on['hitu'], '1');
