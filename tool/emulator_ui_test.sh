@@ -12,9 +12,11 @@ adb logcat -c
 # Не показывать системные диалоги «isn't responding» поверх приложения.
 adb shell settings put global hide_error_dialogs 1 || true
 
+BUILD=$(git rev-parse --short HEAD)
 flutter drive --no-pub \
   --driver=test_driver/integration_test.dart \
   --target=integration_test/ui_smoke_test.dart \
+  --dart-define=ZR_BUILD="$BUILD" \
   -d emulator-5554 > drive.log 2>&1 &
 DRIVE=$!
 DRIVE_RC=0

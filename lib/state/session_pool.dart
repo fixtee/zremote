@@ -104,6 +104,9 @@ class ActiveTabNotifier extends Notifier<int> {
 
   bool _jumpedBeforeRestore = false;
 
+  /// Последняя открытая вкладка машины — туда ведёт «назад» со страницы обзора.
+  int _lastDevice = 0;
+
   @override
   int build() => 0;
 
@@ -113,6 +116,7 @@ class ActiveTabNotifier extends Notifier<int> {
     if (index < 0 || index > count + 1) return;
     state = index;
     if (index < count) {
+      _lastDevice = index;
       _jumpedBeforeRestore = true;
       unawaited(
         DeviceStore.instance.setLastDeviceId(
@@ -122,6 +126,12 @@ class ActiveTabNotifier extends Notifier<int> {
         }),
       );
     }
+  }
+
+  /// Вернуться к последней открытой машине (без машин — к странице устройств).
+  void backToDevice() {
+    final count = ref.read(deviceListProvider).length;
+    state = count == 0 ? count : _lastDevice.clamp(0, count - 1).toInt();
   }
 
   Future<void> restoreLast() async {

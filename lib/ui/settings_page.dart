@@ -541,7 +541,11 @@ class _VersionFooter extends StatelessWidget {
   const _VersionFooter();
 
   static final _info = PackageInfo.fromPlatform();
-  static const _repoUrl = 'https://github.com/pjpv/zremote';
+  static const _repoUrl = 'https://github.com/fixtee/zremote';
+  static const _repoLabel = 'github.com/fixtee/zremote';
+
+  /// Короткий хеш коммита сборки (--dart-define=ZR_BUILD=…), чтобы отличать сборки на устройстве.
+  static const _build = String.fromEnvironment('ZR_BUILD');
 
   Future<void> _openRepo() async {
     try {
@@ -588,6 +592,18 @@ class _VersionFooter extends StatelessWidget {
                         color: context.zt.textLo,
                       ),
                     ),
+                    if (_build.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '· $_build',
+                        style: zrMono(
+                          fontSize: 11,
+                          weight: FontWeight.w400,
+                          letterSpacing: 0.4,
+                          color: context.zt.textLo,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -611,7 +627,7 @@ class _VersionFooter extends StatelessWidget {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          '${AppLocalizations.of(context)!.repoPrefix}: github.com/pjpv/zremote',
+                          '${AppLocalizations.of(context)!.repoPrefix}: $_repoLabel',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,

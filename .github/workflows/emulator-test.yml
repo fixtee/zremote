@@ -27,6 +27,8 @@ jobs:
 
       - run: flutter pub get
 
+      - run: flutter analyze
+
       # Тестовая страница отдаётся по http на loopback эмулятора: debug-сборке нужен cleartext.
       - name: Allow cleartext loopback for the debug test build
         run: |
@@ -36,7 +38,7 @@ jobs:
             '    <application android:usesCleartextTraffic="true" />' \
             '</manifest>' > android/app/src/debug/AndroidManifest.xml
 
-      - run: flutter build apk --debug --target integration_test/ui_smoke_test.dart
+      - run: flutter build apk --debug --target integration_test/ui_smoke_test.dart --dart-define=ZR_BUILD="${GITHUB_SHA::7}"
 
       - name: Enable KVM
         run: sudo chmod 666 /dev/kvm

@@ -17,6 +17,7 @@ import 'package:zremote/services/event_observer.dart';
 import 'package:zremote/services/web_density.dart';
 import 'package:zremote/state/keepalive.dart';
 import 'package:zremote/state/session_index.dart';
+import 'package:zremote/state/session_jump.dart';
 import 'package:zremote/state/session_pool.dart';
 import 'package:zremote/ui/app_shell.dart';
 import 'package:zremote/ui/manage_page.dart';
@@ -241,12 +242,24 @@ void main() {
     await step('overview, filter FiXTee-PC');
 
     await tester.ensureVisible(find.text('FZ00 transport sync'));
-    await hold(1);
+    await hold(3);
     await tester.tap(find.text('FZ00 transport sync'));
-    await hold(2);
+    await hold(3);
     expect(container.read(activeTabProvider), 1);
     expect(find.byType(OverviewPage).hitTestable(), findsNothing);
+    // SessionView машины забирает запрос на открытие сессии.
+    expect(container.read(sessionJumpRequestProvider), isEmpty);
     await step('session view FiXTee-PC after tapping a row');
+
+    // Кнопка «назад» в шапке обзора возвращает к последней открытой машине.
+    await tester.tap(find.byTooltip('Sessions overview').hitTestable());
+    await hold(2);
+    expect(find.byType(OverviewPage).hitTestable(), findsOneWidget);
+    await step('overview again, filter kept', seconds: 4);
+    await tester.tap(find.byType(BackButton).hitTestable());
+    await hold(2);
+    expect(container.read(activeTabProvider), 1);
+    await step('back button returned to FiXTee-PC', seconds: 4);
 
     await tester.tap(find.byTooltip('Devices').hitTestable());
     await hold(2);
@@ -270,15 +283,21 @@ void main() {
     expect(container.read(webDensityProvider), isTrue);
     await step('settings, density switch ON', seconds: 4);
 
+    // Метка сборки в подвале настроек: различает сборки на устройстве.
+    const build = String.fromEnvironment('ZR_BUILD');
+    expect(build, isNotEmpty);
+    await tester.scrollUntilVisible(
+      find.text('· $build'),
+      300,
+      scrollable: find
+          .descendant(of: find.byType(SettingsPage), matching: find.byType(Scrollable))
+          .first,
+    );
+    await step('settings footer with build marker', seconds: 4);
     await tester.pageBack();
     await hold(2);
     container.read(activeTabProvider.notifier).set(0);
     await step('session view SmartHome-PC, density ON', seconds: 10);
-
-    await tester.tap(find.byTooltip('Sessions overview').hitTestable());
-    await hold(2);
-    expect(find.byType(OverviewPage).hitTestable(), findsOneWidget);
-    await step('overview again, filter kept', seconds: 4);
 
     server.close(force: true);
   });

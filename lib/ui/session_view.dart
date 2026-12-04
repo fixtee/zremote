@@ -30,6 +30,7 @@ import '../state/notification_prefs.dart';
 import '../state/resume_reload.dart';
 import '../state/service_readiness.dart';
 import '../state/session_index.dart';
+import '../state/session_jump.dart';
 import '../state/session_pool.dart';
 import '../state/session_status.dart';
 import '../theme.dart';
@@ -763,6 +764,16 @@ class _SessionViewState extends ConsumerState<SessionView> {
       if (on == _densityOn) return;
       _densityOn = on;
       _refreshDensityScripts();
+    });
+    // Запрос открытия сессии со страницы обзора: забираем и выполняем после кадра.
+    ref.listen(sessionJumpRequestProvider, (_, requests) {
+      final sessionId = requests[widget.device.id];
+      if (sessionId == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(sessionJumpRequestProvider.notifier).take(widget.device.id);
+        _jumpToSession(sessionId);
+      });
     });
     ref.listen(appLifecycleProvider, (prev, next) {
       if (next == prev) return;

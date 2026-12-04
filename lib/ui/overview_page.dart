@@ -7,12 +7,13 @@ import '../models/device_label.dart';
 import '../services/event_observer.dart';
 import '../state/active_session.dart';
 import '../state/session_index.dart';
+import '../state/session_jump.dart';
 import '../state/session_pool.dart';
 import '../theme.dart';
 import 'session_panel.dart';
 
 /// Обзор всех машин: устройство → группы по дням → сессии.
-/// Тап по сессии переключает вкладку на её машину.
+/// Тап по сессии переключает вкладку на её машину и открывает её в WebView.
 class OverviewPage extends ConsumerStatefulWidget {
   const OverviewPage({super.key});
 
@@ -23,6 +24,14 @@ class OverviewPage extends ConsumerStatefulWidget {
 class _OverviewPageState extends ConsumerState<OverviewPage> {
   /// null = все машины (фильтр-чипы как в Codex-приложении).
   String? _filterDeviceId;
+
+  /// Переход к сессии: запрос машине, затем вкладка этой машины.
+  void _openSession(RemoteDevice device, String sessionId) {
+    if (!mounted) return;
+    ref.read(sessionJumpRequestProvider.notifier).request(device.id, sessionId);
+    final index = ref.read(deviceListProvider).indexOf(device);
+    if (index >= 0) ref.read(activeTabProvider.notifier).set(index);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +49,10 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
+        leading: BackButton(
+          onPressed: () =>
+              ref.read(activeTabProvider.notifier).backToDevice(),
+        ),
         title: Text(l10n.overviewTitle),
       ),
       body: Column(
@@ -93,6 +106,7 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
                         return list;
                       }(),
                       activeSessionId: activeByDevice[d.id],
+                      onSessionTap: (sessionId) => _openSession(d, sessionId),
                       now: now,
                       l10n: l10n,
                       weekStartsMonday: !l10n.localeName.startsWith('zh'),
@@ -157,6 +171,11 @@ class _DeviceChip extends StatelessWidget {
         ),
       ),
     );
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: row,
+    );
   }
 }
 
@@ -165,6 +184,7 @@ class _DeviceSection extends StatelessWidget {
     required this.device,
     required this.sessions,
     required this.activeSessionId,
+    required this.onSessionTap,
     required this.now,
     required this.l10n,
     required this.weekStartsMonday,
@@ -173,6 +193,7 @@ class _DeviceSection extends StatelessWidget {
   final RemoteDevice device;
   final List<SessionState>? sessions;
   final String? activeSessionId;
+  final ValueChanged<String> onSessionTap;
   final DateTime now;
   final AppLocalizations l10n;
   final bool weekStartsMonday;
@@ -233,6 +254,7 @@ class _DeviceSection extends StatelessWidget {
               _OverviewSessionRow(
                 session: s,
                 active: activeSessionId == s.sessionId,
+                onTap: () => onSessionTap(s.sessionId),
                 now: now,
               ),
           ],
@@ -292,11 +314,13 @@ class _OverviewSessionRow extends StatelessWidget {
   const _OverviewSessionRow({
     required this.session,
     required this.active,
+    required this.onTap,
     required this.now,
   });
 
   final SessionState session;
   final bool active;
+  final VoidCallback onTap;
   final DateTime now;
 
   @override
@@ -314,7 +338,7 @@ class _OverviewSessionRow extends StatelessWidget {
       'day' => l10n.sessionTimeDays(t.n),
       _ => l10n.sessionTimeNow,
     };
-    return Container(
+    final row = Container(
       margin: const EdgeInsets.symmetric(vertical: 1),
       decoration: BoxDecoration(
         color: active ? context.zt.accentSubtle : Colors.transparent,
