@@ -48,9 +48,14 @@ const _testPage = r'''<!doctype html>
  .sz7 svg{width:calc(var(--spacing) * 4);height:calc(var(--spacing) * 4);display:block}
  #tb8{height:calc(var(--spacing) * 8);padding:0 8px;margin:0}
  #sp{display:inline-block;width:var(--spacing);height:0}
- #probe{position:fixed;left:0;right:0;bottom:0;background:#222;color:#0f0;font:12px monospace;padding:6px;white-space:pre-wrap}
+ /* Зонд не перехватывает точки: проверки зон нажатия тыкают в элементы страницы через elementFromPoint. */
+ #probe{position:fixed;left:0;right:0;bottom:0;background:#222;color:#0f0;font:12px monospace;padding:6px;white-space:pre-wrap;pointer-events:none}
 </style></head><body>
 <h3>ZRemote test page</h3>
+<div id="menu" role="menu" style="display:inline-flex;flex-direction:column;width:160px;border:1px solid #ccc">
+ <div id="mi1" role="menuitem" tabindex="-1" style="height:30px;padding:0 8px;line-height:30px">Item one</div>
+ <div id="mi2" role="menuitem" tabindex="-1" style="height:30px;padding:0 8px;line-height:30px">Item two</div>
+</div>
 <div class="row fix"><i id="sb0"></i><button id="sb" aria-label="star"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 1l2 5h5l-4 3 2 5-5-3-5 3 2-5-4-3h5z" fill="#555"/></svg></button><i id="sbm"></i></div>
 <div class="row fix"><i id="cb0"></i><button id="cbox" role="checkbox" aria-checked="true"><svg width="10" height="10" viewBox="0 0 16 16"><path d="M2 8l4 4 8-8" stroke="#000" stroke-width="2" fill="none"/></svg></button><i id="cbm"></i></div>
 <div class="row"><input type="checkbox" id="cb" checked><label for="cb">Checkbox</label>
@@ -64,10 +69,6 @@ const _testPage = r'''<!doctype html>
 <div class="row"><span id="tbf" style="display:inline-flex;overflow:hidden;width:calc(var(--spacing) * 7);height:calc(var(--spacing) * 7)"><button id="tbf2" class="sz7" aria-label="fixed"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10" stroke="#000" stroke-width="2" fill="none"/></svg></button></span></div>
 <div class="row"><button id="tb8">Send</button><i id="sp"></i></div>
 <div class="row"><textarea id="ta" rows="2" placeholder="Message"></textarea><button id="btn">Send</button></div>
-<div id="menu" role="menu" style="display:inline-flex;flex-direction:column;width:160px;border:1px solid #ccc">
- <div id="mi1" role="menuitem" tabindex="-1" style="height:30px;padding:0 8px;line-height:30px">Item one</div>
- <div id="mi2" role="menuitem" tabindex="-1" style="height:30px;padding:0 8px;line-height:30px">Item two</div>
-</div>
 <p>Paragraph one for layout. Paragraph one for layout. Paragraph one for layout.</p>
 <p>Paragraph two for layout. Paragraph two for layout. Paragraph two for layout.</p>
 <div id="probe">probe pending</div>
