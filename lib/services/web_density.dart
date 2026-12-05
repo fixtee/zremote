@@ -53,7 +53,7 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
 (function () {
   'use strict';
   var W = window;
-  var MIN = 44, VIS = 44, SMALL = 28, MAXK = 1.5, SCALE = 1.25;
+  var MIN = 44, VIS = 44, SMALL = 28, CTRL = 24, MAXK = 1.5, SCALE = 1.25;
   var SEL = 'button,[role="button"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="option"],[role="tab"],[role="switch"],[role="checkbox"],[role="radio"],a[href],summary,label,input[type="checkbox"],input[type="radio"]';
   try {
     var st0 = document.getElementById('zr-density');
@@ -138,15 +138,33 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
     return { visible: vis, len: len };
   }
 
-  // Во сколько раз можно вырасти, не вылезая за обрезающего родителя (Infinity — родитель не обрезает).
-  function limitByParent(el, r) {
-    var p = el.parentElement; if (!p) return Infinity;
-    var pcs; try { pcs = getComputedStyle(p); } catch (e) { return Infinity; }
-    var ox = /hidden|clip/.test(pcs.overflowX), oy = /hidden|clip/.test(pcs.overflowY);
-    if (!ox && !oy) return Infinity;
-    var pr = p.getBoundingClientRect(), k = Infinity, lim;
-    if (oy) { lim = pr.height - (parseFloat(pcs.paddingTop) || 0) - (parseFloat(pcs.paddingBottom) || 0); if (lim > r.height) k = Math.min(k, lim / r.height); }
-    if (ox) { lim = pr.width - (parseFloat(pcs.paddingLeft) || 0) - (parseFloat(pcs.paddingRight) || 0); if (lim > r.width) k = Math.min(k, lim / r.width); }
+  // Родитель с обрезкой (overflow: hidden/clip) — таких обёрток у кнопок страницы ZCode большинство.
+  // Пробуем увеличить и смотрим по факту, вписался ли элемент: рамка, подстроенная под содержимое,
+  // растёт вместе с ним, рамка с заданным размером — нет (тогда растём только в свободное место,
+  // иначе элемент обрежется). По вычисленному стилю родителя этого не узнать: браузер отдаёт
+  // фактический размер вместо auto у flex- и grid-элементов. Возвращает применённый k и ставит zoom.
+  function fitParent(el, r, k) {
+    var p = el.parentElement, pcs, ox, oy, pr, q, fit = true, lim = k;
+    if (!p) return k;
+    try { pcs = getComputedStyle(p); } catch (e) { return k; }
+    ox = /hidden|clip/.test(pcs.overflowX); oy = /hidden|clip/.test(pcs.overflowY);
+    if (!ox && !oy) return k;
+    el.__zrSave = { position: el.style.position, zoom: el.style.zoom };
+    el.style.zoom = String(k);
+    pr = p.getBoundingClientRect(); q = zoomedRect(el, r, k);
+    // Свободное место внутри рамки: уже меньше элемента — значит 1 (не увеличивать).
+    function room(cur, base, a, b, c, d) {
+      var inner = cur - (parseFloat(pcs[a]) || 0) - (parseFloat(pcs[b]) || 0) - (parseFloat(pcs[c]) || 0) - (parseFloat(pcs[d]) || 0);
+      return inner >= base ? inner / base : 1;
+    }
+    if (oy && (q.top < pr.top - 1 || q.bottom > pr.bottom + 1)) {
+      fit = false; lim = Math.min(lim, room(pr.height, r.height, 'paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'));
+    }
+    if (ox && (q.left < pr.left - 1 || q.right > pr.right + 1)) {
+      fit = false; lim = Math.min(lim, room(pr.width, r.width, 'paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'));
+    }
+    // Не вписался: либо столько, сколько есть места, либо ничего (исходный zoom элемента).
+    if (!fit) { k = lim; el.style.zoom = k > 1 ? String(k) : el.__zrSave.zoom; }
     return k;
   }
 
@@ -200,14 +218,17 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
     var tag = el.tagName, ti = textInfo(el), k = 1;
     var mn = Math.min(r.width, r.height), mx = Math.max(r.width, r.height);
     // Видимо увеличиваем только то, что уже мало и не несёт текста (иконки, чекбоксы).
+    // Чекбоксы, радиокнопки и переключатели — не кнопки: им хватает 24 px, остальное даст зона нажатия.
+    var role = el.getAttribute('role') || '';
+    var ctl = /checkbox|radio|switch/.test(role) || (tag === 'INPUT' && /checkbox|radio/.test(el.type));
     if ((!ti.visible || ti.len <= 2) && mx <= 55 && mn < VIS) {
-      var target = (mx / mn <= 1.6) ? VIS : SMALL;
+      var target = ctl ? CTRL : ((mx / mn <= 1.6) ? VIS : SMALL);
       if (mn < target) k = Math.min(MAXK, target / mn);
-      if (k > 1.05) k = Math.min(k, limitByParent(el, r));
+      if (k > 1.05) k = fitParent(el, r, k); // применяет zoom сам, если родитель обрезает
       if (k < 1.08) k = 1;
     }
     if (k > 1) {
-      el.__zrSave = { position: el.style.position, zoom: el.style.zoom };
+      if (!el.__zrSave) el.__zrSave = { position: el.style.position, zoom: el.style.zoom };
       el.style.zoom = String(k);
       el.__zrRect = zoomedRect(el, r, k);
       keep(el);
@@ -400,7 +421,7 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
       b.writeln(
         base == 0
             ? 'Шаг сетки: страница без --spacing (масштаб кнопок не применялся)'
-            : 'Шаг сетки: $now px (в странице $base px, масштаб ${spacingScaleOn})',
+            : 'Шаг сетки: $now px (в странице $base px, масштаб $spacingScaleOn)',
       );
     } else {
       b.writeln('Шаг сетки: $now px (без включённого режима)');

@@ -43,9 +43,9 @@ const _testPage = r'''<!doctype html>
  #em{display:inline-block;width:10em;height:1em;background:#ccd}
  /* Как на странице ZCode (Tailwind): размеры через шаг сетки --spacing. */
  :root{--spacing:.25rem}
- #tb,#tb svg,#tb8,#sp{box-sizing:border-box}
- #tb{width:calc(var(--spacing) * 7);height:calc(var(--spacing) * 7);padding:0;border:0;border-radius:6px;background:#dde;flex:none}
- #tb svg{width:calc(var(--spacing) * 4);height:calc(var(--spacing) * 4);display:block}
+ #tb8,#sp,.sz7,.sz7 svg{box-sizing:border-box}
+ .sz7{width:calc(var(--spacing) * 7);height:calc(var(--spacing) * 7);padding:0;border:0;border-radius:6px;background:#dde;flex:none}
+ .sz7 svg{width:calc(var(--spacing) * 4);height:calc(var(--spacing) * 4);display:block}
  #tb8{height:calc(var(--spacing) * 8);padding:0 8px;margin:0}
  #sp{display:inline-block;width:var(--spacing);height:0}
  #probe{position:fixed;left:0;right:0;bottom:0;background:#222;color:#0f0;font:12px monospace;padding:6px;white-space:pre-wrap}
@@ -59,7 +59,9 @@ const _testPage = r'''<!doctype html>
 </div>
 <div class="row"><span id="line">Text sample</span><span id="em"></span></div>
 <div class="row"><input id="ti" type="text" placeholder="Text input"></div>
-<div class="row fix"><i id="tb0"></i><button id="tb" aria-label="menu"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10" stroke="#000" stroke-width="2" fill="none"/></svg></button><i id="tbm"></i></div>
+<div class="row fix"><i id="tb0"></i><button id="tb" class="sz7" aria-label="menu"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10" stroke="#000" stroke-width="2" fill="none"/></svg></button><i id="tbm"></i></div>
+<div class="row fix"><i id="tw0"></i><span id="tbw" style="display:inline-flex;overflow:hidden"><button id="tbw2" class="sz7" aria-label="wrapped"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10" stroke="#000" stroke-width="2" fill="none"/></svg></button></span><i id="twm"></i></div>
+<div class="row"><span id="tbf" style="display:inline-flex;overflow:hidden;width:calc(var(--spacing) * 7);height:calc(var(--spacing) * 7)"><button id="tbf2" class="sz7" aria-label="fixed"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10" stroke="#000" stroke-width="2" fill="none"/></svg></button></span></div>
 <div class="row"><button id="tb8">Send</button><i id="sp"></i></div>
 <div class="row"><textarea id="ta" rows="2" placeholder="Message"></textarea><button id="btn">Send</button></div>
 <div id="menu" role="menu" style="display:inline-flex;flex-direction:column;width:160px;border:1px solid #ccc">
@@ -85,6 +87,7 @@ function probe(){
  var s=document.getElementById('zr-density'),bd=el('badge');
  var sb=vis('sb','sb0','sbm'),cb=vis('cbox','cb0','cbm'),wb=el('wb').getBoundingClientRect();
  var tb=vis('tb','tb0','tbm'),tb8=el('tb8').getBoundingClientRect().height,sp=el('sp').getBoundingClientRect().width;
+ var tbw=vis('tbw','tw0','twm'),tbf=el('tbf').getBoundingClientRect().width,tbfz=el('tbf2').style.zoom||'1';
  var font=parseFloat(getComputedStyle(el('ti')).fontSize),line=el('line').getBoundingClientRect().height;
  var em=el('em').getBoundingClientRect().width;
  var dot=(getComputedStyle(bd,'::after').content==='""'?1:0),bad=bd.getAttribute('data-zr-hit')||'-';
@@ -96,6 +99,7 @@ function probe(){
   'icon btn: '+sb.width.toFixed(1)+'x'+sb.height.toFixed(1)+' | custom checkbox: '+cb.width.toFixed(1)+'x'+cb.height.toFixed(1)+' | wide btn: '+wb.width.toFixed(1)+'x'+wb.height.toFixed(1)+'\n'+
   'hit above checkbox: '+hitc+' | above wide btn: '+hitu+' | stack kept: '+hitn+'\n'+
   'grid icon: '+tb.width.toFixed(1)+'x'+tb.height.toFixed(1)+' | grid text btn: '+tb8.toFixed(1)+' | spacing: '+sp.toFixed(2)+'\n'+
+  'wrapped icon: '+tbw.width.toFixed(1)+'x'+tbw.height.toFixed(1)+' | fixed wrapper: '+tbf.toFixed(1)+' (zoom '+tbfz+')\n'+
   'badge pseudo: '+bad+' | badge dot kept: '+dot;
  // Сырые данные движка для разбора: что getBoundingClientRect говорит об увеличенной кнопке.
  var rs=el('sb').getBoundingClientRect(),rr=el('sb').parentElement.getBoundingClientRect(),rm=el('sbm').getBoundingClientRect();
@@ -108,6 +112,7 @@ function probe(){
   '&sb='+sb.width.toFixed(1)+'&sbh='+sb.height.toFixed(1)+'&cbox='+cb.width.toFixed(1)+'&cboxh='+cb.height.toFixed(1)+
   '&wbh='+wb.height.toFixed(1)+'&hitc='+hitc+'&hitu='+hitu+'&hitn='+hitn+'&badge='+bad+'&dot='+dot+'&n='+n+
   '&tb='+tb.width.toFixed(1)+'&tbh='+tb.height.toFixed(1)+'&tb8='+tb8.toFixed(1)+'&sp='+sp.toFixed(2)+
+  '&tbw='+tbw.width.toFixed(1)+'&tbwh='+tbw.height.toFixed(1)+'&tbf='+tbf.toFixed(1)+'&tbfz='+tbfz+
   '&raw='+encodeURIComponent(raw)).catch(function(){});
 }
 setInterval(probe,300);probe();
@@ -338,6 +343,10 @@ void main() {
     expect(_num(off, 'tbh'), closeTo(28, 0.3));
     expect(_num(off, 'tb8'), closeTo(32, 0.3));
     expect(_num(off, 'sp'), closeTo(4, 0.1));
+    expect(_num(off, 'tbw'), closeTo(28, 0.3)); // иконка в обёртке с обрезкой
+    expect(_num(off, 'tbwh'), closeTo(28, 0.3));
+    expect(_num(off, 'tbf'), closeTo(28, 0.3)); // иконка в обёртке, размерной по сетке
+    expect(_num(off, 'tbfz'), 1);
 
     // Кнопка-сетка: раньше молча не работала (защита индекса вкладки).
     await tester.tap(overviewButton);
@@ -444,6 +453,12 @@ void main() {
     expect(_num(on, 'tb8'), closeTo(40, 1));
     expect(_num(on, 'tb'), closeTo(44, 1.5));
     expect(_num(on, 'tbh'), closeTo(44, 1.5));
+    // Обёртка с обрезкой, размерная по содержимому, растёт вместе с кнопкой; обёртка, размерную
+    // по сетке, кнопка не обрезает — остаётся 35 px, как и сама обёртка.
+    expect(_num(on, 'tbw'), closeTo(44, 1.5));
+    expect(_num(on, 'tbwh'), closeTo(44, 1.5));
+    expect(_num(on, 'tbf'), closeTo(35, 1));
+    expect(_num(on, 'tbfz'), 1);
     expect(on['hitc'], '1');
     expect(on['hitu'], '1');
     expect(on['hitn'], '1'); // соседние пункты списка не залезают друг на друга
