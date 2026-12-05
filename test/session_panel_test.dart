@@ -195,12 +195,13 @@ void main() {
     expect(find.text('刚刚'), findsOneWidget);
   });
 
+  // Форк SZ00: счётчик у заголовка группы ушёл вместе с группами — «2» осталось только на капсуле.
   testWidgets('待办徽章保留：权限红胶囊、输入青胶囊', (tester) async {
     await pumpPanel(tester, [
       sess('s1', title: '任务甲', phase: 'running', permissionCount: 2),
       sess('s2', title: '任务乙', phase: 'running', userInputCount: 1),
     ]);
-    expect(find.text('2'), findsNWidgets(2));
+    expect(find.text('2'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
   });
 
