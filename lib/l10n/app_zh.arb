@@ -10,6 +10,35 @@
   "sectionSessions": "会话页面",
   "densityTitle": "会话页面大按钮模式",
   "densitySubtitle": "放大点击区域，文字略微放大",
+  "sessionHideAction": "隐藏",
+  "sessionHideTitle": "隐藏这个会话？",
+  "sessionHideMessage": "列表中不再显示「{title}」。电脑应用里的会话本身不受影响。",
+  "@sessionHideMessage": {
+    "description": "Body of the hide-session confirmation dialog",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "sessionHiddenToast": "会话已隐藏",
+  "sessionHideUndo": "重新显示",
+  "hiddenSessionsTitle": "已隐藏的会话",
+  "hiddenSessionsSubtitle": "已隐藏 {count} 个。",
+  "@hiddenSessionsSubtitle": {
+    "description": "Settings tile subtitle for hidden sessions",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hiddenSessionsShowAll": "全部显示",
+  "pageDiagTitle": "页面诊断",
+  "pageDiagSubtitle": "测量已打开会话页面上的按钮",
+  "pageDiagNoSession": "请先打开任意会话，再回到这里",
+  "pageDiagFailed": "未能读取页面",
+  "pageDiagCopy": "复制",
   "@commonSave": {
     "description": "Dialog confirm-save button"
   },

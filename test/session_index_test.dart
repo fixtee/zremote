@@ -136,6 +136,69 @@ void main() {
     });
   });
 
+  // Форк SZ00 (Юра, 05.12.2026): порядок как в списке приложения, без перекоса на running.
+  group('SessionRanking.compareInApp（закреплённые сверху, дальше по активности）', () {
+    test('pinned всегда выше обычной, даже если та свежее и running', () {
+      final pinnedOld = sess(
+        'p1',
+        pinned: true,
+        lastActivityAt: 10,
+        createdAt: 10,
+      );
+      final fresh = sess(
+        'f1',
+        phase: 'running',
+        lastActivityAt: 999,
+        createdAt: 999,
+      );
+      expect(SessionRanking.compareInApp(pinnedOld, fresh), isNegative);
+      expect(SessionRanking.compareInApp(fresh, pinnedOld), isPositive);
+    });
+
+    test('без pinned — по последней активности; running не вытягивает наверх', () {
+      final runningOld = sess(
+        'r1',
+        phase: 'running',
+        lastActivityAt: 10,
+        createdAt: 10,
+      );
+      final idleNew = sess('i1', phase: 'idle', lastActivityAt: 500, createdAt: 1);
+      expect(SessionRanking.compareInApp(idleNew, runningOld), isNegative);
+      expect(SessionRanking.compareInApp(runningOld, idleNew), isPositive);
+    });
+
+    test('нет lastActivityAt — берётся createdAt, затем sessionId (полный порядок)', () {
+      final a = sess('sess_a', createdAt: 100);
+      final b = sess('sess_b', createdAt: 200);
+      expect(SessionRanking.compareInApp(b, a), isNegative);
+      final c = sess('sess_c', lastActivityAt: 300, createdAt: 50);
+      expect(SessionRanking.compareInApp(c, b), isNegative);
+      final same1 = sess('sess_a', lastActivityAt: 7, createdAt: 7);
+      final same2 = sess('sess_b', lastActivityAt: 7, createdAt: 7);
+      expect(SessionRanking.compareInApp(same1, same2), isNegative);
+      expect(SessionRanking.compareInApp(same1, same1), isZero);
+    });
+
+    test('список: закреплённые по активности, дальше остальные по активности', () {
+      final list = [
+        sess('c', lastActivityAt: 300),
+        sess('b', lastActivityAt: 100),
+        sess('a', lastActivityAt: 200),
+        sess('p2', pinned: true, lastActivityAt: 50, createdAt: 50),
+        sess('p1', pinned: true, lastActivityAt: 400, createdAt: 400),
+        sess('r1', phase: 'running', lastActivityAt: 1, createdAt: 60),
+      ]..sort(SessionRanking.compareInApp);
+      expect(list.map((s) => s.sessionId).toList(), [
+        'p1',
+        'p2',
+        'c',
+        'a',
+        'b',
+        'r1',
+      ]);
+    });
+  });
+
   group('RelativeTime.format（词形：刚刚/N分钟/N小时/N天，无「前」）', () {
     test('null lastActivityAt → 刚刚', () {
       expect(RelativeTime.format(null, 1000), (kind: 'now', n: 0));

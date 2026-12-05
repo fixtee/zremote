@@ -31,6 +31,7 @@ void main() {
     List<SessionState> sessions, {
     String? activeSessionId,
     ValueChanged<String>? onSessionTap,
+    ValueChanged<SessionState>? onSessionHide,
     DateTime? now,
   }) {
     return tester.pumpWidget(
@@ -43,6 +44,7 @@ void main() {
             sessions: sessions,
             activeSessionId: activeSessionId,
             onSessionTap: onSessionTap,
+            onSessionHide: onSessionHide,
             now: now,
           ),
         ),
@@ -70,40 +72,44 @@ void main() {
     expect(y2, lessThan(y3));
   });
 
-  testWidgets('日历分组头：今天/昨天/3天', (tester) async {
+  // Форк SZ00 (Юра, 05.12.2026): без группировки по дням, порядок задаёт вызывающий.
+  testWidgets('без заголовков групп: строки подряд в переданном порядке', (tester) async {
     final now = DateTime(2026, 8, 31, 15, 0);
     final nowMs = now.millisecondsSinceEpoch;
     const hour = 3600 * 1000;
     await pumpPanel(tester, [
+      sess('s2', title: '置顶会话', pinned: true, lastActivityAt: nowMs - 72 * hour),
       sess('s1', title: '刚动的', lastActivityAt: nowMs),
-      sess('s2', title: '昨天动的', lastActivityAt: nowMs - 24 * hour),
-      sess('s3', title: '三天前动的', lastActivityAt: nowMs - 72 * hour),
+      sess('s3', title: '昨天动的', lastActivityAt: nowMs - 24 * hour),
     ], now: now);
-    expect(find.text('今天'), findsOneWidget);
-    expect(find.text('昨天'), findsOneWidget);
-    expect(find.text('3天'), findsWidgets);
+    // Заголовков「今天 / 昨天 / 已置顶」больше нет — они и дублировали сортировку.
+    expect(find.text('今天'), findsNothing);
+    expect(find.text('昨天'), findsNothing);
+    expect(find.text('已置顶'), findsNothing);
+    final y1 = tester.getTopLeft(find.text('置顶会话')).dy;
+    final y2 = tester.getTopLeft(find.text('刚动的')).dy;
+    final y3 = tester.getTopLeft(find.text('昨天动的')).dy;
+    expect(y1, lessThan(y2));
+    expect(y2, lessThan(y3));
   });
 
-  testWidgets('置顶组：pinned 会话归首组，组头「已置顶」在日分组头之前', (tester) async {
-    final now = DateTime(2026, 8, 31, 15, 0);
-    final nowMs = now.millisecondsSinceEpoch;
-    await pumpPanel(tester, [
-      sess('s1', title: '普通会话', phase: 'running', lastActivityAt: nowMs),
-      sess(
-        's2',
-        title: '置顶会话',
-        phase: 'running',
-        lastActivityAt: nowMs - 72 * 3600 * 1000,
-        pinned: true,
-      ),
-    ], now: now);
-    expect(find.text('已置顶'), findsOneWidget);
-    expect(find.text('今天'), findsOneWidget);
-    final yPinnedHeader = tester.getTopLeft(find.text('已置顶')).dy;
-    final yPinnedRow = tester.getTopLeft(find.text('置顶会话')).dy;
-    final yToday = tester.getTopLeft(find.text('今天')).dy;
-    expect(yPinnedHeader, lessThan(yPinnedRow));
-    expect(yPinnedRow, lessThan(yToday));
+  testWidgets('долгое нажатие на строку → onSessionHide получает эту сессию', (tester) async {
+    final hidden = <SessionState>[];
+    await pumpPanel(
+      tester,
+      [sess('s1', title: '任务甲'), sess('s2', title: '任务乙', phase: 'running')],
+      onSessionHide: hidden.add,
+    );
+    await tester.longPress(find.text('任务乙'));
+    await tester.pump();
+    expect(hidden.map((s) => s.sessionId), ['s2']);
+  });
+
+  testWidgets('без onSessionHide долгое нажатие ничего не делает', (tester) async {
+    await pumpPanel(tester, [sess('s1', title: '任务甲')]);
+    await tester.longPress(find.text('任务甲'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('状态胶囊：running→运行中、completedSuccess→已完成、error→失败', (tester) async {

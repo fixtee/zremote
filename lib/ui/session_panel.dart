@@ -13,6 +13,7 @@ class SessionPanelSheet extends StatelessWidget {
     this.onSessionTap,
     this.deviceName,
     this.onClose,
+    this.onSessionHide,
     this.now,
   });
 
@@ -25,6 +26,9 @@ class SessionPanelSheet extends StatelessWidget {
   final String? deviceName;
 
   final VoidCallback? onClose;
+
+  /// Долгое нажатие на строку — скрыть сессию (форк SZ00).
+  final ValueChanged<SessionState>? onSessionHide;
 
   final DateTime? now;
 
@@ -144,74 +148,26 @@ class SessionPanelSheet extends StatelessWidget {
             ),
           )
         else
+          // В порядке приложения, без группировки по дням (форк SZ00):
+          // список приходит уже отсортированным.
           Flexible(
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               children: [
-                for (final group in SessionGrouping.groupByDay(
-                  sessions,
-                  effectiveNow,
-                  weekStartsMonday: l10n.localeName.startsWith('zh'),
-                )) ...[
-                  _GroupHeader(
-                    label: groupLabel(l10n, group.key),
-                    count: group.value.length,
+                for (final s in sessions)
+                  _SessionRow(
+                    session: s,
+                    active: activeSessionId == s.sessionId,
+                    now: effectiveNow,
+                    onTap: onSessionTap,
+                    onLongPress: onSessionHide == null
+                        ? null
+                        : () => onSessionHide!(s),
                   ),
-                  for (final s in group.value)
-                    _SessionRow(
-                      session: s,
-                      active: activeSessionId == s.sessionId,
-                      now: effectiveNow,
-                      onTap: onSessionTap,
-                    ),
-                ],
               ],
             ),
           ),
       ],
-    );
-  }
-}
-
-class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({required this.label, required this.count});
-
-  final String label;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final zt = context.zt;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label.toUpperCase(),
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
-                color: zt.textTertiary,
-              ),
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white.withValues(alpha: 0.05)
-                  : Colors.black.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              '$count',
-              style: zrMono(fontSize: 10, weight: FontWeight.w400, color: zt.textLo),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -222,12 +178,14 @@ class _SessionRow extends StatelessWidget {
     required this.active,
     required this.now,
     this.onTap,
+    this.onLongPress,
   });
 
   final SessionState session;
   final bool active;
   final DateTime now;
   final ValueChanged<String>? onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +197,7 @@ class _SessionRow extends StatelessWidget {
     final pill = SessionPanelSheet.phaseL10n(l10n, s.phase, context.zt);
     return InkWell(
       onTap: () => onTap?.call(s.sessionId),
+      onLongPress: onLongPress,
       borderRadius: BorderRadius.circular(8),
       child: Container(
         decoration: BoxDecoration(

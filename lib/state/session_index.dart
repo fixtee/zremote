@@ -1,8 +1,24 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/event_observer.dart';
 
 abstract final class SessionRanking {
+  /// Порядок как в списке самого приложения: закреплённые сверху, дальше по последней
+  /// активности (форк SZ00; Юра, 05.12.2026 — без группировки по дням).
+  static int compareInApp(SessionState a, SessionState b) {
+    if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+    final byRecency = (b.lastActivityAt ?? b.createdAt ?? -1).compareTo(
+      a.lastActivityAt ?? a.createdAt ?? -1,
+    );
+    if (byRecency != 0) return byRecency;
+    final byCreated = (b.createdAt ?? 0).compareTo(a.createdAt ?? 0);
+    if (byCreated != 0) return byCreated;
+    return a.sessionId.compareTo(b.sessionId);
+  }
+
   static int compareSessions(SessionState a, SessionState b) {
     final aRunning = a.phase == 'running';
     final bRunning = b.phase == 'running';
@@ -147,6 +163,66 @@ final sessionIndexProvider =
       SessionIndexNotifier,
       Map<String, Map<String, SessionState>>
     >(SessionIndexNotifier.new);
+
+/// Сессии, скрытые из списков долгим нажатием (форк SZ00): машина → id сессий.
+/// Для записей, которых в приложении уже нет, а телефон их всё равно получает.
+class HiddenSessionsNotifier extends Notifier<Map<String, Set<String>>> {
+  static const prefKey = 'hidden-sessions-v1';
+
+  @override
+  Map<String, Set<String>> build() {
+    _load();
+    return const {};
+  }
+
+  Future<void> _load() async {
+    final sp = await SharedPreferences.getInstance();
+    final raw = sp.getString(prefKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return;
+      state = {
+        for (final e in decoded.entries)
+          if (e.value is List)
+            e.key: (e.value as List).whereType<String>().toSet(),
+      };
+    } catch (_) {}
+  }
+
+  Future<void> _save(Map<String, Set<String>> next) async {
+    state = next;
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(
+      prefKey,
+      jsonEncode({for (final e in next.entries) e.key: e.value.toList()}),
+    );
+  }
+
+  Future<void> hide(String deviceId, String sessionId) async {
+    final next = {
+      for (final e in state.entries) e.key: Set.of(e.value),
+    };
+    (next[deviceId] ??= <String>{}).add(sessionId);
+    await _save(next);
+  }
+
+  Future<void> unhide(String deviceId, String sessionId) async {
+    final set = state[deviceId];
+    if (set == null || !set.contains(sessionId)) return;
+    final next = {
+      for (final e in state.entries) e.key: Set.of(e.value),
+    };
+    next[deviceId]?.remove(sessionId);
+    if (next[deviceId]?.isEmpty ?? false) next.remove(deviceId);
+    await _save(next);
+  }
+
+  Future<void> unhideAll() => _save(const {});
+}
+
+final hiddenSessionsProvider = NotifierProvider<HiddenSessionsNotifier,
+    Map<String, Set<String>>>(HiddenSessionsNotifier.new);
 
 abstract final class RelativeTime {
   static ({String kind, int n}) format(int? lastActivityAtMs, int nowMs) {

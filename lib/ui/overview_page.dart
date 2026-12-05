@@ -10,10 +10,13 @@ import '../state/session_index.dart';
 import '../state/session_jump.dart';
 import '../state/session_pool.dart';
 import '../theme.dart';
+import 'session_hide.dart';
 import 'session_panel.dart';
 
-/// Обзор всех машин: устройство → группы по дням → сессии.
-/// Тап по сессии переключает вкладку на её машину и открывает её в WebView.
+/// Обзор всех машин: устройство → сессии в порядке приложения (закреплённые сверху,
+/// дальше по последней активности), без группировки по дням.
+/// Тап по сессии переключает вкладку на её машину и открывает её в WebView;
+/// долгое нажатие — скрыть запись, которой в приложении уже нет.
 class OverviewPage extends ConsumerStatefulWidget {
   const OverviewPage({super.key});
 
@@ -33,12 +36,18 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
     if (index >= 0) ref.read(activeTabProvider.notifier).set(index);
   }
 
+  void _hideSession(RemoteDevice device, SessionState session) {
+    if (!mounted) return;
+    confirmHideSession(context, ref, device: device, session: session);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final zt = context.zt;
     final devices = ref.watch(deviceListProvider);
     final index = ref.watch(sessionIndexProvider);
+    final hidden = ref.watch(hiddenSessionsProvider);
     final activeByDevice = ref.watch(activeSessionProvider);
     final now = DateTime.now();
     final selected = _filterDeviceId;
@@ -99,17 +108,20 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
                     _DeviceSection(
                       device: d,
                       sessions: () {
+                        final hiddenIds = hidden[d.id] ?? const <String>{};
                         final list =
-                            index[d.id]?.values.toList() ??
-                            <SessionState>[];
-                        list.sort(SessionRanking.compareSessions);
+                            (index[d.id]?.values ?? const <SessionState>[])
+                                .where(
+                                  (s) => !hiddenIds.contains(s.sessionId),
+                                )
+                                .toList();
+                        list.sort(SessionRanking.compareInApp);
                         return list;
                       }(),
                       activeSessionId: activeByDevice[d.id],
                       onSessionTap: (sessionId) => _openSession(d, sessionId),
+                      onSessionHide: (s) => _hideSession(d, s),
                       now: now,
-                      l10n: l10n,
-                      weekStartsMonday: !l10n.localeName.startsWith('zh'),
                     ),
               ],
             ),
@@ -180,22 +192,21 @@ class _DeviceSection extends StatelessWidget {
     required this.sessions,
     required this.activeSessionId,
     required this.onSessionTap,
+    required this.onSessionHide,
     required this.now,
-    required this.l10n,
-    required this.weekStartsMonday,
   });
 
   final RemoteDevice device;
   final List<SessionState>? sessions;
   final String? activeSessionId;
   final ValueChanged<String> onSessionTap;
+  final ValueChanged<SessionState> onSessionHide;
   final DateTime now;
-  final AppLocalizations l10n;
-  final bool weekStartsMonday;
 
   @override
   Widget build(BuildContext context) {
     final zt = context.zt;
+    final l10n = AppLocalizations.of(context)!;
     final list = sessions ?? const <SessionState>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -236,71 +247,15 @@ class _DeviceSection extends StatelessWidget {
             ),
           )
         else
-          for (final group in SessionGrouping.groupByDay(
-            list,
-            now,
-            weekStartsMonday: weekStartsMonday,
-          )) ...[
-            _GroupHeader(
-              label: SessionPanelSheet.groupLabel(l10n, group.key),
-              count: group.value.length,
+          for (final s in list)
+            _OverviewSessionRow(
+              session: s,
+              active: activeSessionId == s.sessionId,
+              onTap: () => onSessionTap(s.sessionId),
+              onLongPress: () => onSessionHide(s),
+              now: now,
             ),
-            for (final s in group.value)
-              _OverviewSessionRow(
-                session: s,
-                active: activeSessionId == s.sessionId,
-                onTap: () => onSessionTap(s.sessionId),
-                now: now,
-              ),
-          ],
       ],
-    );
-  }
-}
-
-class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({required this.label, required this.count});
-
-  final String label;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final zt = context.zt;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label.toUpperCase(),
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
-                color: zt.textTertiary,
-              ),
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.white.withValues(alpha: 0.05)
-                  : Colors.black.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              '$count',
-              style: zrMono(
-                fontSize: 10,
-                weight: FontWeight.w400,
-                color: zt.textLo,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -310,12 +265,14 @@ class _OverviewSessionRow extends StatelessWidget {
     required this.session,
     required this.active,
     required this.onTap,
+    required this.onLongPress,
     required this.now,
   });
 
   final SessionState session;
   final bool active;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
   final DateTime now;
 
   @override
@@ -363,6 +320,11 @@ class _OverviewSessionRow extends StatelessWidget {
                   : null,
             ),
           ),
+          if (s.pinned)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Icon(Icons.push_pin_outlined, size: 13, color: context.zt.textLo),
+            ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -452,6 +414,7 @@ class _OverviewSessionRow extends StatelessWidget {
     );
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       borderRadius: BorderRadius.circular(8),
       child: row,
     );

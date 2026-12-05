@@ -877,6 +877,45 @@ void main() {
       expect(states.single.workspace, isNull);
     });
 
+    // Форк SZ00 (Юра, 05.12.2026): пустые заготовки — записи «создана, но ни разу не
+    // запускалась» — в списке приложения на компьютере нет, а телефону они приходили.
+    test('снимок: задача без title и без activity (пустая заготовка) не попадает в список', () {
+      const framePlaceholder =
+          '{"payload":{"kind":"snapshot","snapshot":{'
+          '"protocolVersion":1,"logEpoch":"e1","tasks":['
+          '{"address":{"workspacePath":"D:\\\\a\\\\alpha","taskId":"sess_ghost"},'
+          '"meta":{"taskId":"sess_ghost","createdAt":10,"updatedAt":0},'
+          '"membership":{"pinned":false,"archived":false,"active":false}},'
+          '{"address":{"workspacePath":"D:\\\\a\\\\alpha","taskId":"sess_real"},'
+          '"meta":{"taskId":"sess_real","title":"Настоящая","createdAt":11,"updatedAt":12},'
+          '"membership":{"pinned":false,"archived":false,"active":true}}]}}}';
+      final snap = TaskIndexExtractor.parseSnapshot(framePlaceholder);
+      expect(snap!.map((s) => s.sessionId).toList(), ['sess_real']);
+    });
+
+    test('задача без title, но с activity остаётся (строка покажет id)', () {
+      const frameNoTitle =
+          '{"payload":{"deltas":[{"op":"task.upserted","task":{'
+          '"address":{"taskId":"sess_nt"},'
+          '"activity":{"phase":"running","lastActivityAt":5},'
+          '"membership":{"pinned":false,"archived":false,"active":true}}}]}}';
+      final states = TaskIndexExtractor.parse(frameNoTitle);
+      expect(states, hasLength(1));
+      expect(states.single.title, isNull);
+      expect(states.single.phase, 'running');
+    });
+
+    test('bootstrap: плоская задача с пустым title пропускается', () {
+      const frameFlat =
+          '{"payload":{"requestId":"bootstrap-1","result":{"tasks":['
+          '{"taskId":"sess_flat","title":"   ","createdAt":1,"updatedAt":2,'
+          '"displayStatus":"running"},'
+          '{"taskId":"sess_ok","title":"有标题","createdAt":1,"updatedAt":2,'
+          '"displayStatus":"running"}]}}}';
+      final tasks = TaskIndexExtractor.parseResultTasks(frameFlat);
+      expect(tasks!.map((s) => s.sessionId).toList(), ['sess_ok']);
+    });
+
     test('两流正交：tasks-index 帧不喂 SessionStateExtractor，反之亦然', () {
       expect(SessionStateExtractor.parse(frameTaskIndex), isEmpty);
       expect(SessionStateExtractor.parseRemoved(frameTaskIndex), isEmpty);

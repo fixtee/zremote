@@ -981,6 +981,8 @@ abstract final class TaskIndexExtractor {
   static SessionState? _stateOfFlat(Map<dynamic, dynamic> t) {
     final id = t['taskId'];
     if (id is! String || id.isEmpty) return null;
+    final flatTitle = t['title'];
+    if (flatTitle is! String || flatTitle.trim().isEmpty) return null;
     final status = t['displayStatus'];
     final phase = status is String ? _phaseFromStatus(status) : null;
     final laa = t['updatedAt'];
@@ -989,7 +991,7 @@ abstract final class TaskIndexExtractor {
     final wsLabel = t['workspaceLabel'];
     return SessionState(
       sessionId: id,
-      title: t['title'] is String ? t['title'] as String? : null,
+      title: flatTitle,
       phase: phase,
       lastActivityAt: laa is num ? laa.toInt() : null,
       createdAt: ca is num ? ca.toInt() : null,
@@ -1028,6 +1030,9 @@ abstract final class TaskIndexExtractor {
       final t = meta['title'];
       if (t is String && t.isNotEmpty) title = t;
     }
+    // Пустая заготовка: сессия создана, но ни разу не запускалась. В приложении
+    // на компьютере её нет, а в списке для телефона она приходит.
+    if (title == null && task['activity'] is! Map) return null;
 
     int? lastActivityAt;
     if (activity is Map) {
