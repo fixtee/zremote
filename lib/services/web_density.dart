@@ -1,13 +1,19 @@
+import 'dart:convert';
+
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Режим «крупные элементы» для веб-страницы сессии (форк SZ00).
 /// По слову Юры (04.12.2026): не компактнее, а крупнее под нажатие пальцем,
-/// текст — чуть больше. Три средства, все без привязки к селекторам ZCode:
-///  1. масштаб текста WebView — native text zoom: крупнее весь текст и размеры в em/rem;
-///  2. видимое увеличение маленьких кнопок-иконок без текста — пропорционально (CSS zoom),
+/// текст — чуть больше. Четыре средства, все без привязки к селекторам ZCode:
+///  1. масштаб текста WebView — native text zoom: крупнее весь текст;
+///  2. шаг сетки страницы (Tailwind `--spacing`): от него страница задаёт кнопки, поля
+///     и отступы (`size-7` = `calc(var(--spacing) * 7)`), масштаб текста на них не действует —
+///     без этого текст растёт, а кнопки нет (Юра, 05.12.2026);
+///  3. видимое увеличение маленьких кнопок-иконок без текста — пропорционально (CSS zoom),
 ///     поэтому без растяжения, которое дала первой сборке `min-height: 40px`;
-///  3. невидимая зона нажатия до 44 px через свободный псевдоэлемент.
+///  4. невидимая зона нажатия до 44 px через свободный псевдоэлемент.
 /// Отключается в настройках.
 abstract final class WebDensity {
   /// Ключ новый: у прежнего «compact» хранилось «выкл», а этот режим нужен включённым.
@@ -18,6 +24,11 @@ abstract final class WebDensity {
   static const textZoomOff = 100;
 
   static int textZoomFor(bool on) => on ? textZoomOn : textZoomOff;
+
+  /// Во сколько раз увеличить шаг сетки страницы: кнопки 32 px → 40, 28 → 35, 24 → 30.
+  /// Умеренный, чтобы страница не разъезжалась на узком экране; иконки-кнопки дальше
+  /// доводит до 44 px средство 3.
+  static const spacingScaleOn = 1.25;
 
   static const css = '''
 #zr-density { display: none; }
@@ -42,7 +53,7 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
 (function () {
   'use strict';
   var W = window;
-  var MIN = 44, VIS = 40, SMALL = 28, MAXK = 1.5;
+  var MIN = 44, VIS = 44, SMALL = 28, MAXK = 1.5, SCALE = 1.25;
   var SEL = 'button,[role="button"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="option"],[role="tab"],[role="switch"],[role="checkbox"],[role="radio"],a[href],summary,label,input[type="checkbox"],input[type="radio"]';
   try {
     var st0 = document.getElementById('zr-density');
@@ -74,6 +85,22 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
     } catch (e) {}
   }
   calibrate();
+
+  // Шаг сетки страницы (у Tailwind — --spacing). Страница ZCode задаёт им кнопки и поля
+  // (size-7 = calc(var(--spacing) * 7)), а масштаб текста на эти длины не действует.
+  // Увеличиваем шаг на корне: пропорционально растут кнопки, поля и отступы — без перекоса
+  // отдельных элементов. Не число (страница без сетки) — запоминаем «-» и больше не трогаем.
+  function scaleSpacing() {
+    try {
+      var de = document.documentElement, v;
+      if (!de.__zrSpacingBase) {
+        v = getComputedStyle(de).getPropertyValue('--spacing').trim();
+        de.__zrSpacingBase = /^[.\d]/.test(v) ? v : '-';
+      }
+      if (de.__zrSpacingBase !== '-') de.style.setProperty('--spacing', 'calc(' + de.__zrSpacingBase + ' * ' + SCALE + ')');
+    } catch (e) {}
+  }
+  scaleSpacing();
 
   // Видимый прямоугольник увеличенного элемента в экранных координатах.
   function zoomedRect(el, r, k) {
@@ -220,6 +247,8 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
 
   function scan() {
     st.timer = 0;
+    // Страница могла переписать style у <html> (смена темы): возвращаем шаг сетки.
+    scaleSpacing();
     for (var d = st.touched.length - 1; d >= 0; d--) if (!st.touched[d].isConnected) st.touched.splice(d, 1);
     var list; try { list = document.querySelectorAll(SEL); } catch (e) { return; }
     // За один проход — не больше 60 элементов: длинную страницу обходим мелкими шагами без рывков.
@@ -280,6 +309,11 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
     W.__zrComfort = null;
     var s = document.getElementById('zr-density'); if (s) s.remove();
   } catch (e2) {}
+  try {
+    var de = document.documentElement;
+    de.style.removeProperty('--spacing');
+    delete de.__zrSpacingBase;
+  } catch (e3) {}
 })();
 ''';
 
@@ -290,6 +324,131 @@ textarea, input[type="text"], input[type="search"], input:not([type]) {
       .replaceAll(r'\', r'\\')
       .replaceAll('"', r'\"')
       .replaceAll('\n', r'\n');
+
+  /// Замер открытой страницы сессии: что применено и каких размеров интерактивные элементы.
+  /// Возвращает JSON-строку для [formatReport]; содержимое страницы не читает — только теги,
+  /// роли, подписи aria-label (до 24 знаков) и размеры.
+  static const _jsDiag = r'''
+(function () {
+  'use strict';
+  var SEL = 'button,[role="button"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="option"],[role="tab"],[role="switch"],[role="checkbox"],[role="radio"],a[href],summary,label,input[type="checkbox"],input[type="radio"]';
+  var out = {}, st = window.__zrComfort, cs, i, el, r;
+  function px(v) {
+    var d = document.createElement('div'), w;
+    d.style.cssText = 'position:fixed;left:-99px;top:-99px;visibility:hidden;width:' + v;
+    (document.body || document.documentElement).appendChild(d);
+    w = d.getBoundingClientRect().width; d.remove();
+    return Math.round(w * 100) / 100;
+  }
+  try {
+    var de = document.documentElement;
+    out.vw = de.clientWidth; out.vh = de.clientHeight;
+    out.font = Math.round((parseFloat(getComputedStyle(document.body).fontSize) || 0) * 100) / 100;
+    out.spacingNow = px('var(--spacing)');
+    var base = de.__zrSpacingBase;
+    out.spacingBase = base && base !== '-' ? px(base) : (base === '-' ? 0 : null);
+    out.mode = st ? { legacy: st.legacyPos ? 1 : 0, touched: st.touched.length, zoomed: 0, zones: 0 } : null;
+    var counts = { lt24: 0, b24: 0, b32: 0, b44: 0 }, small = [];
+    var list = document.querySelectorAll(SEL);
+    for (i = 0; i < list.length; i++) {
+      el = list[i];
+      cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+      var w = r.width, h = r.height, zoomed = !!el.__zrRect, hit = el.hasAttribute('data-zr-hit');
+      if (zoomed) { w = el.__zrRect.width; h = el.__zrRect.height; }
+      if (out.mode) { if (zoomed) out.mode.zoomed++; if (hit) out.mode.zones++; }
+      var mn = Math.min(w, h);
+      if (mn < 24) counts.lt24++; else if (mn < 32) counts.b24++; else if (mn < 44) counts.b32++; else counts.b44++;
+      if (mn < 44 && small.length < 40) {
+        var role = el.getAttribute('role');
+        small.push([el.tagName.toLowerCase() + (role ? '[' + role + ']' : ''),
+          (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').slice(0, 24),
+          Math.round(w) + 'x' + Math.round(h), el.__zr || '-',
+          el.style.zoom ? 'zoom ' + el.style.zoom : '', hit ? 'zone' : '', cs.display].join(' | '));
+      }
+    }
+    out.counts = counts; out.small = small;
+  } catch (e) { out.err = String(e); }
+  return JSON.stringify(out);
+})();
+''';
+
+  static String diagScript() => _jsDiag;
+
+  /// Читаемый отчёт из [diagScript] — текст для экрана «Диагностика страницы сессии».
+  /// Отчёт читают Юра и SZ00, поэтому он по-русски независимо от языка приложения.
+  static String formatReport(String raw, {String? device}) {
+    Map<String, dynamic> d;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return raw;
+      d = decoded;
+    } catch (_) {
+      return raw;
+    }
+    final b = StringBuffer();
+    if (device != null) b.writeln('Устройство: $device');
+    final err = d['err'];
+    if (err is String && err.isNotEmpty) {
+      b.writeln('Ошибка замера: $err');
+      return b.toString().trimRight();
+    }
+    b.writeln('Экран: ${d['vw']}x${d['vh']}, шрифт body: ${d['font']} px');
+    final base = d['spacingBase'], now = d['spacingNow'];
+    if (base is num) {
+      b.writeln(
+        base == 0
+            ? 'Шаг сетки: страница без --spacing (масштаб кнопок не применялся)'
+            : 'Шаг сетки: $now px (в странице $base px, масштаб ${spacingScaleOn})',
+      );
+    } else {
+      b.writeln('Шаг сетки: $now px (без включённого режима)');
+    }
+    final m = d['mode'];
+    if (m is Map) {
+      b.writeln(
+        'Режим: вкл, увеличено ${m['zoomed']}, зон нажатия ${m['zones']}, '
+        'обработано ${m['touched']}, старый движок: ${m['legacy'] == 1 ? 'да' : 'нет'}',
+      );
+    } else {
+      b.writeln('Режим: выключен');
+    }
+    final c = d['counts'];
+    if (c is Map) {
+      b.writeln(
+        'Интерактивные элементы: <24 px: ${c['lt24']} · 24–31: ${c['b24']} · '
+        '32–43: ${c['b32']} · 44+: ${c['b44']}',
+      );
+    }
+    final small = d['small'];
+    if (small is List && small.isNotEmpty) {
+      b.writeln('Мельче 44 px:');
+      for (final s in small) {
+        b.writeln('  ${s is List ? s.join('') : s}');
+      }
+    }
+    return b.toString().trimRight();
+  }
+}
+
+/// Живые WebView сессий по id машины: «Диагностика страницы» из настроек читает
+/// уже открытую страницу, не открывая новую.
+abstract final class WebDensityRegistry {
+  static final Map<String, InAppWebViewController> _live = {};
+
+  static Iterable<MapEntry<String, InAppWebViewController>> get live =>
+      _live.entries;
+
+  static void attach(String deviceId, InAppWebViewController controller) {
+    _live[deviceId] = controller;
+  }
+
+  static void detach(String deviceId, InAppWebViewController? controller) {
+    if (controller == null || _live[deviceId] == controller) {
+      _live.remove(deviceId);
+    }
+  }
 }
 
 class WebDensityNotifier extends Notifier<bool> {

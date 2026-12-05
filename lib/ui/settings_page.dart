@@ -11,11 +11,85 @@ import '../state/app_lifecycle.dart';
 import '../state/locale.dart';
 import '../state/notification_prefs.dart';
 import '../state/keepalive.dart';
+import '../state/session_index.dart';
 import '../state/session_pool.dart';
 import '../state/theme_mode.dart';
 import '../theme.dart';
+import 'page_diag.dart';
 import 'section_label.dart';
 import 'sheet_shell.dart';
+
+/// «Диагностика страницы сессии» (форк SZ00): отчёт о размерах кнопок на открытой странице.
+class _PageDiagTile extends ConsumerWidget {
+  const _PageDiagTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      children: [
+        const _GroupDivider(),
+        ListTile(
+          leading: Icon(Icons.straighten, color: context.zt.textLo),
+          title: Text(
+            l10n.pageDiagTitle,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: context.zt.textHi,
+            ),
+          ),
+          subtitle: Text(
+            l10n.pageDiagSubtitle,
+            style: TextStyle(fontSize: 12, color: context.zt.textLo),
+          ),
+          onTap: () => showPageDiagnostics(context, ref),
+        ),
+      ],
+    );
+  }
+}
+
+/// Сессии, скрытые долгим нажатием в списках (форк SZ00). Видна, только если они есть.
+class _HiddenSessionsTile extends ConsumerWidget {
+  const _HiddenSessionsTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final hidden = ref.watch(hiddenSessionsProvider);
+    final count = hidden.values.fold<int>(0, (n, s) => n + s.length);
+    if (count == 0) return const SizedBox.shrink();
+    return Column(
+      children: [
+        const _GroupDivider(),
+        ListTile(
+          leading: Icon(
+            Icons.visibility_off_outlined,
+            color: context.zt.textLo,
+          ),
+          title: Text(
+            l10n.hiddenSessionsTitle,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: context.zt.textHi,
+            ),
+          ),
+          subtitle: Text(
+            l10n.hiddenSessionsSubtitle(count),
+            style: TextStyle(fontSize: 12, color: context.zt.textLo),
+          ),
+          trailing: TextButton(
+            onPressed: () =>
+                ref.read(hiddenSessionsProvider.notifier).unhideAll(),
+            child: Text(l10n.hiddenSessionsShowAll),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 Future<String?> _showOptionSheet({
   required BuildContext context,
@@ -119,7 +193,13 @@ class SettingsPage extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             SectionLabel(l10n.sectionSessions),
-            const _CardGroup(children: [_DensityTile()]),
+            const _CardGroup(
+              children: [
+                _DensityTile(),
+                _PageDiagTile(),
+                _HiddenSessionsTile(),
+              ],
+            ),
             const SizedBox(height: 16),
             SectionLabel(l10n.sectionSecurityKeepalive),
             const _CardGroup(

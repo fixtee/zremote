@@ -39,6 +39,7 @@ import 'automation_page.dart';
 import 'claim_page.dart';
 import 'model_settings_page.dart';
 import 'session_panel.dart';
+import 'session_hide.dart';
 import 'sheet_shell.dart';
 import 'status_led.dart';
 import 'toolbox_sheet.dart';
@@ -588,12 +589,18 @@ class _SessionViewState extends ConsumerState<SessionView> {
       builder: (sheetContext) {
         return Consumer(
           builder: (context, ref, _) {
+            final hidden = ref.watch(hiddenSessionsProvider)[widget.device.id] ??
+                const <String>{};
             final sessionsMap = ref.watch(
               sessionIndexProvider,
             )[widget.device.id];
+            // Порядок как в приложении: закреплённые сверху, дальше по активности.
             final sorted =
-                (sessionsMap?.values.toList() ?? <SessionState>[])
-                  ..sort(SessionRanking.compareSessions);
+                (sessionsMap?.values ??
+                        const <SessionState>[])
+                    .where((s) => !hidden.contains(s.sessionId))
+                    .toList()
+                  ..sort(SessionRanking.compareInApp);
             final activeId = ref.watch(
               activeSessionProvider,
             )[widget.device.id];
@@ -603,10 +610,19 @@ class _SessionViewState extends ConsumerState<SessionView> {
               deviceName: widget.device.displayName(
                 AppLocalizations.of(context)!,
               ),
-              onClose: () => Navigator.pop(sheetContext),
+              onClose: () => Navigator.pop(context),
               onSessionTap: (sessionId) {
-                Navigator.pop(sheetContext);
+                Navigator.pop(context);
                 _jumpToSession(sessionId);
+              },
+              onSessionHide: (s) {
+                Navigator.pop(context);
+                confirmHideSession(
+                  this.context,
+                  this.ref,
+                  device: widget.device,
+                  session: s,
+                );
               },
             );
           },
@@ -762,6 +778,7 @@ class _SessionViewState extends ConsumerState<SessionView> {
 
   @override
   void dispose() {
+    WebDensityRegistry.detach(widget.device.id, _controller);
     _statusNotifier?.forget(widget.device.id);
     _feedNotifier?.forget(widget.device.id);
     _sessionIndexNotifier?.forget(widget.device.id);
@@ -1032,6 +1049,7 @@ class _SessionViewState extends ConsumerState<SessionView> {
                       },
                       onWebViewCreated: (controller) {
                         _controller = controller;
+                        WebDensityRegistry.attach(widget.device.id, controller);
                         if (kDebugMode) {
                           InAppWebViewController.setWebContentsDebuggingEnabled(
                             true,

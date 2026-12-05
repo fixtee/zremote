@@ -1,9 +1,10 @@
 // Интеграционный тест интерфейса форка SZ00 (запуск в эмуляторе Android).
 // Устройства и сессии подменяются фиктивными данными, вместо страницы Z.ai
 // в WebView грузится локальная тестовая страница (чекбоксы, иконка-кнопка, поле ввода,
-// кнопки). «Зонд» внизу экрана показывает состояние режима на скриншотах, а те же
+// кнопки — в том числе посчитанные через шаг сетки `--spacing`, как на самой странице ZCode).
+// «Зонд» внизу экрана показывает состояние режима на скриншотах, а те же
 // замеры страница отправляет на локальный сервер — по ним тест проверяет режим
-// «крупные элементы» (масштаб текста, размер иконок, зону нажатия).
+// «крупные элементы» (масштаб текста, шаг сетки, размер иконок, зону нажатия).
 // Между шагами удерживаются паузы: параллельный скрипт workflow снимает экран.
 import 'dart:io';
 
@@ -40,6 +41,13 @@ const _testPage = r'''<!doctype html>
  #badge{position:relative;width:28px;height:28px;border-radius:6px}
  #badge::after{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#e33}
  #em{display:inline-block;width:10em;height:1em;background:#ccd}
+ /* Как на странице ZCode (Tailwind): размеры через шаг сетки --spacing. */
+ :root{--spacing:.25rem}
+ #tb,#tb svg,#tb8,#sp{box-sizing:border-box}
+ #tb{width:calc(var(--spacing) * 7);height:calc(var(--spacing) * 7);padding:0;border:0;border-radius:6px;background:#dde;flex:none}
+ #tb svg{width:calc(var(--spacing) * 4);height:calc(var(--spacing) * 4);display:block}
+ #tb8{height:calc(var(--spacing) * 8);padding:0 8px;margin:0}
+ #sp{display:inline-block;width:var(--spacing);height:0}
  #probe{position:fixed;left:0;right:0;bottom:0;background:#222;color:#0f0;font:12px monospace;padding:6px;white-space:pre-wrap}
 </style></head><body>
 <h3>ZRemote test page</h3>
@@ -51,6 +59,8 @@ const _testPage = r'''<!doctype html>
 </div>
 <div class="row"><span id="line">Text sample</span><span id="em"></span></div>
 <div class="row"><input id="ti" type="text" placeholder="Text input"></div>
+<div class="row fix"><i id="tb0"></i><button id="tb" aria-label="menu"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10" stroke="#000" stroke-width="2" fill="none"/></svg></button><i id="tbm"></i></div>
+<div class="row"><button id="tb8">Send</button><i id="sp"></i></div>
 <div class="row"><textarea id="ta" rows="2" placeholder="Message"></textarea><button id="btn">Send</button></div>
 <div id="menu" role="menu" style="display:inline-flex;flex-direction:column;width:160px;border:1px solid #ccc">
  <div id="mi1" role="menuitem" tabindex="-1" style="height:30px;padding:0 8px;line-height:30px">Item one</div>
@@ -74,6 +84,7 @@ function stack(){var a=el('mi1'),b=el('mi2'),r=b.getBoundingClientRect();return 
 function probe(){
  var s=document.getElementById('zr-density'),bd=el('badge');
  var sb=vis('sb','sb0','sbm'),cb=vis('cbox','cb0','cbm'),wb=el('wb').getBoundingClientRect();
+ var tb=vis('tb','tb0','tbm'),tb8=el('tb8').getBoundingClientRect().height,sp=el('sp').getBoundingClientRect().width;
  var font=parseFloat(getComputedStyle(el('ti')).fontSize),line=el('line').getBoundingClientRect().height;
  var em=el('em').getBoundingClientRect().width;
  var dot=(getComputedStyle(bd,'::after').content==='""'?1:0),bad=bd.getAttribute('data-zr-hit')||'-';
@@ -84,6 +95,7 @@ function probe(){
   'text line: '+line.toFixed(1)+' | em box: '+em.toFixed(1)+' | input font: '+font+' | hit zones: '+n+'\n'+
   'icon btn: '+sb.width.toFixed(1)+'x'+sb.height.toFixed(1)+' | custom checkbox: '+cb.width.toFixed(1)+'x'+cb.height.toFixed(1)+' | wide btn: '+wb.width.toFixed(1)+'x'+wb.height.toFixed(1)+'\n'+
   'hit above checkbox: '+hitc+' | above wide btn: '+hitu+' | stack kept: '+hitn+'\n'+
+  'grid icon: '+tb.width.toFixed(1)+'x'+tb.height.toFixed(1)+' | grid text btn: '+tb8.toFixed(1)+' | spacing: '+sp.toFixed(2)+'\n'+
   'badge pseudo: '+bad+' | badge dot kept: '+dot;
  // Сырые данные движка для разбора: что getBoundingClientRect говорит об увеличенной кнопке.
  var rs=el('sb').getBoundingClientRect(),rr=el('sb').parentElement.getBoundingClientRect(),rm=el('sbm').getBoundingClientRect();
@@ -95,6 +107,7 @@ function probe(){
  fetch('/report?mode='+(s?1:0)+'&font='+font+'&line='+line.toFixed(2)+'&em='+em.toFixed(1)+
   '&sb='+sb.width.toFixed(1)+'&sbh='+sb.height.toFixed(1)+'&cbox='+cb.width.toFixed(1)+'&cboxh='+cb.height.toFixed(1)+
   '&wbh='+wb.height.toFixed(1)+'&hitc='+hitc+'&hitu='+hitu+'&hitn='+hitn+'&badge='+bad+'&dot='+dot+'&n='+n+
+  '&tb='+tb.width.toFixed(1)+'&tbh='+tb.height.toFixed(1)+'&tb8='+tb8.toFixed(1)+'&sp='+sp.toFixed(2)+
   '&raw='+encodeURIComponent(raw)).catch(function(){});
 }
 setInterval(probe,300);probe();
@@ -320,6 +333,11 @@ void main() {
     expect(off['hitu'], '0');
     expect(off['hitn'], '1');
     expect(off['n'], '0');
+    // Кнопки на шаге сетки — как на странице ZCode (size-7, h-8).
+    expect(_num(off, 'tb'), closeTo(28, 0.3));
+    expect(_num(off, 'tbh'), closeTo(28, 0.3));
+    expect(_num(off, 'tb8'), closeTo(32, 0.3));
+    expect(_num(off, 'sp'), closeTo(4, 0.1));
 
     // Кнопка-сетка: раньше молча не работала (защита индекса вкладки).
     await tester.tap(overviewButton);
@@ -377,6 +395,21 @@ void main() {
     expect(container.read(webDensityProvider), isTrue);
     await step('settings, finger-friendly switch ON', seconds: 4);
 
+    // «Диагностика страницы сессии» (форк SZ00): отчёт снимается с уже открытой страницы.
+    const diagTitle = 'Page diagnostics';
+    await tester.ensureVisible(find.text(diagTitle));
+    await hold(2);
+    await tester.tap(find.text(diagTitle));
+    await hold(3);
+    expect(
+      find.textContaining('Шаг сетки: 5 px (в странице 4 px, масштаб 1.25)'),
+      findsOneWidget,
+    );
+    await step('page diagnostics report', seconds: 4);
+    await tester.tap(find.text('Got it'));
+    await hold(2);
+    expect(find.text(diagTitle), findsOneWidget);
+
     // Метка сборки в подвале настроек: различает сборки на устройстве.
     const build = String.fromEnvironment('ZR_BUILD');
     expect(build, isNotEmpty);
@@ -404,7 +437,13 @@ void main() {
     expect(_num(on, 'sbh'), closeTo(36, 1));
     expect(_num(on, 'cbox'), closeTo(24, 1)); // 16 → 24
     expect(_num(on, 'cboxh'), closeTo(_num(on, 'cbox'), 1)); // квадрат остался квадратом: не растянут
-    expect(_num(on, 'wbh'), closeTo(26, 1.5)); // текстовая кнопка не растянута
+    expect(_num(on, 'wbh'), closeTo(26, 1.5)); // текстовая кнопка с px-размерами не растянута
+    // Шаг сетки ×1.25 (масштаб текста на эти размеры не действует): 28 → 35, 32 → 40;
+    // иконку-кнопку дальше доводит до 44 px видимое увеличение.
+    expect(_num(on, 'sp'), closeTo(5, 0.15));
+    expect(_num(on, 'tb8'), closeTo(40, 1));
+    expect(_num(on, 'tb'), closeTo(44, 1.5));
+    expect(_num(on, 'tbh'), closeTo(44, 1.5));
     expect(on['hitc'], '1');
     expect(on['hitu'], '1');
     expect(on['hitn'], '1'); // соседние пункты списка не залезают друг на друга
